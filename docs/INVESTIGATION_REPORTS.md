@@ -1,0 +1,10 @@
+# Persisted investigation reports and behavior rule
+
+**Investigate → Investigation Report** shows a structured report for the selected aircraft. The selected alert drawer in **Threats** shows its alert report. Both can be exported as JSON. The existing aircraft PDF dossier remains available separately.
+
+`GET /api/v1/investigation-reports/aircraft/{icao24}` uses at most the latest 200 persisted aircraft states, joins saved assessments and alerts, and reports the observed measurements, missing source fields, rule flags, timestamps, provenance, and a hash of the returned evidence. It does not establish that an ICAO address represents one continuous physical flight. `GET /api/v1/investigation-reports/alerts/{id}` wraps the existing persisted-evidence explanation with a timeline, historical threshold comparisons, conflicting and missing evidence, and an evidence hash. Both require viewer access and perform no writes.
+
+The live detector now evaluates a three-position trajectory turn after two comparable moving legs. `max_turn_rate_deg_s` defaults to 3 degrees per second; `min_turn_step_km` defaults to 0.2 km. Both are configurable in **System → thresholds** and through the existing configuration API. Nonpositive or greater-than-120-second intervals and legs too short to estimate a turn produce an unavailable result. Assessments save the rule outcome; triggered alerts save the measurement, thresholds, and observation references in their evidence snapshot. The detector describes anomalous behavior. It does not identify spoofing, transmitter identity, or hostile intent.
+Instant snapshot previews and persisted assessments keep separate history buffers. A report preview therefore cannot make the queued or fallback persistence path compare an observation with itself.
+
+The built-in Replay Lab demo uses a signed deterministic synthetic baseline. It is isolated in `evidence_replay_runs`, and its report and UI label every baseline observation synthetic. It requires the local AirGuard backend and PostgreSQL but no live OpenSky connection or preexisting recorded track. A viewer may load the baseline; an analyst is required to save an experiment.

@@ -1,0 +1,47 @@
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\"",
+    "preview": "vite preview",
+    "test:motion": "node ../scripts/test_motion_interpolation.js",
+    "test:alert-explanation": "node --test tests/alert_explanation_view.test.mjs",
+    "test:replay": "node --test tests/evidence_replay_lab.test.mjs",
+    "test": "node --test --test-concurrency=1 tests/alert_explanation_view.test.mjs tests/evidence_replay_lab.test.mjs tests/investigation_report.test.mjs tests/integrity_view.test.mjs"
+  },
+  "dependencies": {
+    "@types/leaflet": "^1.9.22",
+    "cesium": "^1.120.0",
+    "leaflet": "^1.9.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-window": "^1.8.10",
+    "recharts": "^2.12.7",
+    "resium": "^1.17.0",
+    "zustand": "^4.5.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/react-window": "^1.8.8",
+    "@typescript-eslint/eslint-plugin": "^7.8.0",
+    "@typescript-eslint/parser": "^7.8.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "autoprefixer": "^10.4.18",
+    "eslint": "^8.57.0",
+    "eslint-plugin-react": "^7.34.1",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "postcss": "^8.4.35",
+    "prettier": "^3.3.0",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.5.0",
+    "vite": "^5.4.0",
+    "vite-plugin-cesium": "^1.2.22"
+  }
+}
