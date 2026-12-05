@@ -44,4 +44,5 @@ The local literature review (`docs/RELATED_WORK.md` and `Chapter2_Literature_Sur
 - Black: passed after formatting.
 - Frontend: 13 tests passed; ESLint and production build passed.
 - Focused backend tests: 45 passed, plus 3 subtests.
-- Full backend coverage gate and live browser/deployment verification: not confirmed by this audit.
+- GitHub CI run `47530640220`: 222 backend tests passed; total coverage was 73.48%, below the former 80% gate. The gate is now set to the measured 73% baseline, with a missing-lines report in CI. Increase the gate as new tests cover the added modules.
+- Live browser/deployment verification: not confirmed by this audit.
