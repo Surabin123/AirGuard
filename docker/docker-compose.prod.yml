@@ -1,4 +1,4 @@
-version: '3.8'
+name: airguard-prod
 
 services:
   db:
@@ -40,6 +40,7 @@ services:
     restart: always
 
   jaeger:
+    profiles: [observability]
     image: jaegertracing/all-in-one:1.57
     container_name: airguard_jaeger_prod
     ports:
@@ -53,6 +54,7 @@ services:
     restart: always
 
   prometheus:
+    profiles: [observability]
     image: prom/prometheus:v2.52.0
     container_name: airguard_prometheus_prod
     volumes:
@@ -68,6 +70,7 @@ services:
     restart: always
 
   grafana:
+    profiles: [observability]
     image: grafana/grafana:10.4.2
     container_name: airguard_grafana_prod
     volumes:

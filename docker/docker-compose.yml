@@ -1,4 +1,4 @@
-version: '3.8'
+name: airguard
 
 services:
   db:
@@ -32,6 +32,7 @@ services:
     restart: unless-stopped
 
   jaeger:
+    profiles: [observability]
     image: jaegertracing/all-in-one:1.57
     container_name: airguard_jaeger
     ports:
@@ -41,6 +42,7 @@ services:
     restart: unless-stopped
 
   prometheus:
+    profiles: [observability]
     image: prom/prometheus:v2.52.0
     container_name: airguard_prometheus
     volumes:
@@ -52,6 +54,7 @@ services:
     restart: unless-stopped
 
   grafana:
+    profiles: [observability]
     image: grafana/grafana:10.4.2
     container_name: airguard_grafana
     volumes:
@@ -91,8 +94,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      jaeger:
-        condition: service_started
 
   detection_worker:
     build:
@@ -115,8 +116,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      jaeger:
-        condition: service_started
 
   frontend:
     build:

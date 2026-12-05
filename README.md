@@ -82,8 +82,12 @@ On first startup, the API container applies database migrations. Open:
 | API documentation | <http://localhost:8001/docs> |
 | API health | <http://localhost:8001/health> |
 | Prometheus metrics | <http://localhost:8001/metrics> |
-| Grafana | <http://localhost:3000> |
-| Jaeger tracing | <http://localhost:16686> |
+
+The default Compose project is named **airguard** and starts five core services: PostgreSQL, Redis, API, detection worker, and frontend. The older default project name `docker` came from the directory name and could mix containers from different AirGuard checkouts. This stack uses the `airguard_pgdata` volume. An older `docker_pgdata` volume is never reused automatically; back up and migrate any records from it deliberately before using them with this schema.
+
+Prometheus, Grafana, and Jaeger are optional. To start them as well, add `--profile observability` before `up`. Grafana then opens at <http://localhost:3000> and Jaeger at <http://localhost:16686>. The separate production Compose file uses the name `airguard-prod`.
+
+GitHub Actions checks source and builds assets; it does not deploy a public website. The dashboard URL above works only while this local Compose stack is running. A public URL requires a separate hosting destination and deployment configuration.
 
 Stop the services with `Ctrl+C`. To stop and remove the containers while retaining the database volume, run:
 
@@ -108,7 +112,7 @@ Do not commit `.env` files, tokens, private keys, or production credentials. Kee
 
 ## Local development
 
-Docker Compose is the simplest way to run all services. For an editable frontend/backend workflow, install Python 3.11+, Node.js 20+, PostgreSQL 15+, and Redis 7+, configure the backend environment, then:
+Docker Compose is the simplest way to run all services. For an editable frontend/backend workflow, install Python 3.11+, Node.js 22+, PostgreSQL 15+, and Redis 7+, configure the backend environment, then:
 
 ```powershell
 # From the repository root (PowerShell)
