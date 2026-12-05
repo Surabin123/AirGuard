@@ -53,6 +53,11 @@ jobs:
         cd backend
         poetry install --no-interaction
 
+    - name: Verify CPU-only PyTorch
+      run: |
+        cd backend
+        poetry run python -c "import torch; assert torch.__version__ == '2.11.0+cpu'; assert torch.version.cuda is None; print(torch.__version__)"
+
     - name: Lint backend (Ruff)
       run: |
         cd backend

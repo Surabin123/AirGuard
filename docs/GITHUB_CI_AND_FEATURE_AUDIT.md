@@ -17,6 +17,7 @@ The local literature review (`docs/RELATED_WORK.md` and `Chapter2_Literature_Sur
 3. GitHub Actions run `40229303478` on `origin/main` completed with a backend failure at **Verify formatting (Black)**. The frontend job succeeded. The workflow was running; it was not a missing CI trigger.
 4. The unpublished code had six Ruff import-order failures and 28 files requiring Black formatting. These were corrected locally. The workflow now uses `npm ci` against `frontend/package-lock.json` and runs the frontend tests.
 5. CI is a validation workflow only. It does not deploy the UI. Publishing a commit to GitHub does not update any separately hosted frontend unless a deployment workflow or hosting integration is configured.
+6. After the Docker update, the unlocked Poetry dependency range selected a newer PyTorch build that crashed on the GitHub runner with an illegal instruction during test import. The backend now pins the tested CPU-only PyTorch build and CI verifies that selection before tests.
 
 ## Feature implementation and evidence
 
