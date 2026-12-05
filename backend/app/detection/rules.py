@@ -64,8 +64,18 @@ class RuleConfig(BaseModel):
         default=10.0,
         description="Minimum displacement required alongside an available low-NIC observation to trigger the optional rule.",
     )
-    max_turn_rate_deg_s: float = Field(default=3.0, gt=0, le=180, description="Maximum observed three-position turn rate in degrees per second")
-    min_turn_step_km: float = Field(default=0.2, ge=0, le=100, description="Minimum displacement for each leg of a three-position turn")
+    max_turn_rate_deg_s: float = Field(
+        default=3.0,
+        gt=0,
+        le=180,
+        description="Maximum observed three-position turn rate in degrees per second",
+    )
+    min_turn_step_km: float = Field(
+        default=0.2,
+        ge=0,
+        le=100,
+        description="Minimum displacement for each leg of a three-position turn",
+    )
 
 
 # --- Helper Math Functions ---
@@ -91,32 +101,82 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
     return R * c
 
 
-def check_trajectory_turn(earlier: dict[str, Any] | None, previous: dict[str, Any] | None, current: dict[str, Any], config: RuleConfig) -> tuple[bool | None, str | None, dict[str, Any]]:
+def check_trajectory_turn(
+    earlier: dict[str, Any] | None,
+    previous: dict[str, Any] | None,
+    current: dict[str, Any],
+    config: RuleConfig,
+) -> tuple[bool | None, str | None, dict[str, Any]]:
     """Flag an observed motion anomaly; three usable positions are required."""
     if earlier is None or previous is None:
         return None, "Three observations are required", {}
     try:
         points = (earlier, previous, current)
-        times = [p["received_at"] if isinstance(p["received_at"], datetime) else datetime.fromisoformat(p["received_at"].replace("Z", "+00:00")) for p in points]
-        dt1, dt2 = (times[1] - times[0]).total_seconds(), (times[2] - times[1]).total_seconds()
+        times = [
+            (
+                p["received_at"]
+                if isinstance(p["received_at"], datetime)
+                else datetime.fromisoformat(p["received_at"].replace("Z", "+00:00"))
+            )
+            for p in points
+        ]
+        dt1, dt2 = (times[1] - times[0]).total_seconds(), (
+            times[2] - times[1]
+        ).total_seconds()
         if not (0 < dt1 <= 120 and 0 < dt2 <= 120):
-            return None, "Adjacent observation intervals must be between 0 and 120 seconds", {"first_interval_seconds": dt1, "second_interval_seconds": dt2}
-        distances = [haversine_distance(points[i]["latitude"], points[i]["longitude"], points[i + 1]["latitude"], points[i + 1]["longitude"]) for i in (0, 1)]
+            return (
+                None,
+                "Adjacent observation intervals must be between 0 and 120 seconds",
+                {"first_interval_seconds": dt1, "second_interval_seconds": dt2},
+            )
+        distances = [
+            haversine_distance(
+                points[i]["latitude"],
+                points[i]["longitude"],
+                points[i + 1]["latitude"],
+                points[i + 1]["longitude"],
+            )
+            for i in (0, 1)
+        ]
         if min(distances) < config.min_turn_step_km:
-            return None, "Displacement is too small for a reliable turn estimate", {"leg_distances_km": distances}
+            return (
+                None,
+                "Displacement is too small for a reliable turn estimate",
+                {"leg_distances_km": distances},
+            )
 
         def bearing(a: dict[str, Any], b: dict[str, Any]) -> float:
             lat1, lat2 = math.radians(a["latitude"]), math.radians(b["latitude"])
             dlon = math.radians(b["longitude"] - a["longitude"])
             y = math.sin(dlon) * math.cos(lat2)
-            x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dlon)
+            x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(
+                lat2
+            ) * math.cos(dlon)
             return math.degrees(math.atan2(y, x)) % 360
 
-        turn = abs((bearing(previous, current) - bearing(earlier, previous) + 180) % 360 - 180)
+        turn = abs(
+            (bearing(previous, current) - bearing(earlier, previous) + 180) % 360 - 180
+        )
         rate = turn / dt2
-        evidence = {"turn_degrees": turn, "turn_rate_deg_s": rate, "threshold_deg_s": config.max_turn_rate_deg_s, "leg_distances_km": distances, "observation_ids": [p.get("id") for p in points], "first_interval_seconds": dt1, "second_interval_seconds": dt2}
+        evidence = {
+            "turn_degrees": turn,
+            "turn_rate_deg_s": rate,
+            "threshold_deg_s": config.max_turn_rate_deg_s,
+            "leg_distances_km": distances,
+            "observation_ids": [p.get("id") for p in points],
+            "first_interval_seconds": dt1,
+            "second_interval_seconds": dt2,
+        }
         flagged = rate > config.max_turn_rate_deg_s
-        return flagged, "Observed trajectory turn rate exceeds configured behavior boundary" if flagged else None, evidence
+        return (
+            flagged,
+            (
+                "Observed trajectory turn rate exceeds configured behavior boundary"
+                if flagged
+                else None
+            ),
+            evidence,
+        )
     except (KeyError, TypeError, ValueError, OverflowError):
         return None, "Required position or timestamp is unavailable", {}
 

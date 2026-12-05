@@ -1,7 +1,7 @@
 """Comparison and report checks use only explicitly synthetic fixtures."""
 
-import copy
 import asyncio
+import copy
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -13,13 +13,33 @@ from app.replay_analysis import ComparisonConfig, analyze_recording, compare_run
 
 def recorded_track():
     start = datetime(2026, 9, 1, tzinfo=timezone.utc)
-    return [{"id": i + 1, "icao24": "a1b2c3", "source": "synthetic_test_fixture", "is_synthetic": True,
-             "received_at": (start + timedelta(seconds=10 * i)).isoformat(),
-             "latitude": 20 + i * 0.001, "longitude": 77 + i * 0.001,
-             "altitude_m": 9000.0, "velocity_ms": 230.0, "heading_deg": 45.0,
-             "vertical_rate_ms": 0.0, "on_ground": False,
-             "data_quality": {"observed_fields": ["altitude", "velocity", "heading", "vertical_rate", "on_ground"], "missing_fields": []}}
-            for i in range(12)]
+    return [
+        {
+            "id": i + 1,
+            "icao24": "a1b2c3",
+            "source": "synthetic_test_fixture",
+            "is_synthetic": True,
+            "received_at": (start + timedelta(seconds=10 * i)).isoformat(),
+            "latitude": 20 + i * 0.001,
+            "longitude": 77 + i * 0.001,
+            "altitude_m": 9000.0,
+            "velocity_ms": 230.0,
+            "heading_deg": 45.0,
+            "vertical_rate_ms": 0.0,
+            "on_ground": False,
+            "data_quality": {
+                "observed_fields": [
+                    "altitude",
+                    "velocity",
+                    "heading",
+                    "vertical_rate",
+                    "on_ground",
+                ],
+                "missing_fields": [],
+            },
+        }
+        for i in range(12)
+    ]
 
 
 def _run(scenario="position_jump"):
@@ -46,8 +66,12 @@ def test_threshold_override_changes_rule_outcome_without_changing_track():
     high.rule_config.max_implied_speed_kmh = 500000
     ordinary = compare_run(result, config, ComparisonConfig())
     permissive = compare_run(result, config, high)
+
     def flags(report):
-        return next(x for x in report["detectors"] if x["detector"] == "position_jump")["modified_window_flags"]
+        return next(x for x in report["detectors"] if x["detector"] == "position_jump")[
+            "modified_window_flags"
+        ]
+
     assert flags(ordinary) > flags(permissive)
 
 
@@ -89,13 +113,25 @@ def test_rolling_baseline_abstains_after_noncomparable_prior_interval():
 
 def test_analysis_and_report_api_return_saved_evidence_without_writes():
     result, config = _run()
-    row = SimpleNamespace(id=9, icao24="a1b2c3", source_kind="synthetic_test_fixture", configuration=config, result=result, experiment_hash=result["experiment_hash"], input_hash=result["input_hash"], created_at=None)
+    row = SimpleNamespace(
+        id=9,
+        icao24="a1b2c3",
+        source_kind="synthetic_test_fixture",
+        configuration=config,
+        result=result,
+        experiment_hash=result["experiment_hash"],
+        input_hash=result["input_hash"],
+        created_at=None,
+    )
     db = SimpleNamespace(get=AsyncMock(return_value=row))
     analysis = asyncio.run(get_run_analysis(9, 120, 12, 5, 1000, db, None))
     report = asyncio.run(get_run_report(9, db, None))
     assert analysis["experiment_hash"] == report["experiment"]["experiment_hash"]
     assert report["observation_range"]["count"] == 12
     assert report["simulated_changes"]
-    assert report["trajectory_comparison"][0]["fields"]["latitude"]["recorded"] != report["trajectory_comparison"][0]["fields"]["latitude"]["simulated"]
+    assert (
+        report["trajectory_comparison"][0]["fields"]["latitude"]["recorded"]
+        != report["trajectory_comparison"][0]["fields"]["latitude"]["simulated"]
+    )
     assert report["reproducibility"]["endpoint"].endswith("/9/reproduce")
     assert not hasattr(db, "commit")

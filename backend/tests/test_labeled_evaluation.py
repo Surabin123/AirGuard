@@ -6,17 +6,51 @@ from app.labeled_evaluation import EvaluationRequest, evaluate_labeled_runs
 
 
 def runs(source_kind="signed_recording_export"):
-    return {1: {"icao24": "a1b2c3", "source_kind": source_kind, "result": {"original_assessments": [
-        {"alert": True, "risk_index": .9}, {"alert": False, "risk_index": .1},
-        {"alert": False, "risk_index": None}], "modified_assessments": [{"alert": True, "risk_index": .8}]}}}
+    return {
+        1: {
+            "icao24": "a1b2c3",
+            "source_kind": source_kind,
+            "result": {
+                "original_assessments": [
+                    {"alert": True, "risk_index": 0.9},
+                    {"alert": False, "risk_index": 0.1},
+                    {"alert": False, "risk_index": None},
+                ],
+                "modified_assessments": [{"alert": True, "risk_index": 0.8}],
+            },
+        }
+    }
 
 
 def labels(origin="independent_external_review"):
-    return EvaluationRequest(label_origin=origin, dataset_reference="synthetic independent-review fixture",
-                             signer_key_id="test-reviewer-v1",
-                             labels=[{"run_id": 1, "track": "original", "index": 0, "anomalous": True, "rationale": "synthetic positive label"},
-                                     {"run_id": 1, "track": "original", "index": 1, "anomalous": False, "rationale": "synthetic negative label"},
-                                     {"run_id": 1, "track": "original", "index": 2, "anomalous": False, "rationale": "synthetic abstention label"}])
+    return EvaluationRequest(
+        label_origin=origin,
+        dataset_reference="synthetic independent-review fixture",
+        signer_key_id="test-reviewer-v1",
+        labels=[
+            {
+                "run_id": 1,
+                "track": "original",
+                "index": 0,
+                "anomalous": True,
+                "rationale": "synthetic positive label",
+            },
+            {
+                "run_id": 1,
+                "track": "original",
+                "index": 1,
+                "anomalous": False,
+                "rationale": "synthetic negative label",
+            },
+            {
+                "run_id": 1,
+                "track": "original",
+                "index": 2,
+                "anomalous": False,
+                "rationale": "synthetic abstention label",
+            },
+        ],
+    )
 
 
 def test_conditional_metrics_and_abstention_are_calculated():

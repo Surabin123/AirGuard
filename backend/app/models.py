@@ -369,11 +369,17 @@ class EvidenceReplayRun(Base):
 
     __tablename__ = "evidence_replay_runs"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    owner_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    owner_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     icao24: Mapped[str] = mapped_column(String(6), nullable=False, index=True)
     source_kind: Mapped[str] = mapped_column(String(30), nullable=False)
     input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     experiment_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )

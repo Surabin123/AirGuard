@@ -101,14 +101,19 @@ class AdsbLolSource:
         try:
             provider_now_ms = float(payload["now"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("ADSB.lol response is missing a valid provider timestamp") from exc
+            raise ValueError(
+                "ADSB.lol response is missing a valid provider timestamp"
+            ) from exc
         if not math.isfinite(provider_now_ms) or provider_now_ms <= 0:
             raise ValueError("ADSB.lol provider timestamp is invalid")
 
         wanted = requested_icao24.lower()
         candidates: list[tuple[float, Mapping[str, Any]]] = []
         for row in aircraft:
-            if not isinstance(row, Mapping) or str(row.get("hex", "")).strip().lower() != wanted:
+            if (
+                not isinstance(row, Mapping)
+                or str(row.get("hex", "")).strip().lower() != wanted
+            ):
                 continue
             try:
                 seen_position_seconds = float(row["seen_pos"])
@@ -116,19 +121,29 @@ class AdsbLolSource:
                 longitude = float(row["lon"])
             except (KeyError, TypeError, ValueError):
                 continue
-            if (not all(math.isfinite(value) for value in (seen_position_seconds, latitude, longitude))
-                    or seen_position_seconds < 0 or not -90 <= latitude <= 90
-                    or not -180 <= longitude <= 180):
+            if (
+                not all(
+                    math.isfinite(value)
+                    for value in (seen_position_seconds, latitude, longitude)
+                )
+                or seen_position_seconds < 0
+                or not -90 <= latitude <= 90
+                or not -180 <= longitude <= 180
+            ):
                 continue
             candidates.append((seen_position_seconds, row))
         if not candidates:
             return None
 
         seen_position_seconds, row = min(candidates, key=lambda item: item[0])
-        timestamp = datetime.fromtimestamp(provider_now_ms / 1000 - seen_position_seconds, timezone.utc)
+        timestamp = datetime.fromtimestamp(
+            provider_now_ms / 1000 - seen_position_seconds, timezone.utc
+        )
         altitude = row.get("alt_baro")
         try:
-            altitude_m = float(altitude) * 0.3048 if altitude not in (None, "ground") else None
+            altitude_m = (
+                float(altitude) * 0.3048 if altitude not in (None, "ground") else None
+            )
         except (TypeError, ValueError):
             altitude_m = None
         return {
@@ -142,7 +157,9 @@ class AdsbLolSource:
             "provider_now_ms": int(provider_now_ms),
         }
 
-    async def fetch(self, client: httpx.AsyncClient, icao24: str) -> dict[str, Any] | None:
+    async def fetch(
+        self, client: httpx.AsyncClient, icao24: str
+    ) -> dict[str, Any] | None:
         response = await client.get(f"{self.BASE_URL}/{icao24.lower()}")
         response.raise_for_status()
         return self.decode(response.json(), icao24)

@@ -16,9 +16,9 @@ from app.api.deps import (
     require_viewer,
 )
 from app.core.database import get_db
+from app.core.rule_config import active_rule_config
 from app.main import app
 from app.models import User
-from app.core.rule_config import active_rule_config
 
 # Disable Rate Limiting during contract testing to prevent 429 errors
 if hasattr(app.state, "limiter"):

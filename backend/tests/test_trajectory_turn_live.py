@@ -13,11 +13,23 @@ from app.models import AircraftAssessment, Alert
 def track():
     start = datetime(2026, 9, 1, tzinfo=timezone.utc)
     points = [(0, 0), (0, 0.01), (0.01, 0.01)]
-    return [{"icao24": "a1b2c3", "callsign": "SYNTEST", "latitude": lat, "longitude": lon,
-             "altitude_m": 9000.0, "velocity_ms": 200.0, "heading_deg": 90.0,
-             "vertical_rate_ms": 0.0, "on_ground": False, "source": "synthetic_test_fixture",
-             "received_at": start + timedelta(seconds=10 * i), "metadata": {"is_synthetic": True}}
-            for i, (lat, lon) in enumerate(points)]
+    return [
+        {
+            "icao24": "a1b2c3",
+            "callsign": "SYNTEST",
+            "latitude": lat,
+            "longitude": lon,
+            "altitude_m": 9000.0,
+            "velocity_ms": 200.0,
+            "heading_deg": 90.0,
+            "vertical_rate_ms": 0.0,
+            "on_ground": False,
+            "source": "synthetic_test_fixture",
+            "received_at": start + timedelta(seconds=10 * i),
+            "metadata": {"is_synthetic": True},
+        }
+        for i, (lat, lon) in enumerate(points)
+    ]
 
 
 def test_turn_rule_requires_three_comparable_moving_positions():
@@ -28,7 +40,9 @@ def test_turn_rule_requires_three_comparable_moving_positions():
     assert check_trajectory_turn(None, rows[1], rows[2], RuleConfig())[0] is None
     stale = dict(rows[2], received_at=rows[1]["received_at"])
     assert check_trajectory_turn(rows[0], rows[1], stale, RuleConfig())[0] is None
-    stationary = dict(rows[1], latitude=rows[0]["latitude"], longitude=rows[0]["longitude"])
+    stationary = dict(
+        rows[1], latitude=rows[0]["latitude"], longitude=rows[0]["longitude"]
+    )
     assert check_trajectory_turn(rows[0], stationary, rows[2], RuleConfig())[0] is None
 
 
@@ -37,7 +51,10 @@ def test_instant_assessment_exposes_rule_without_claiming_spoofing():
     outcomes = [service.evaluate_record_instant(row) for row in track()]
     assert "rule_trajectory_turn" in outcomes[-1]["rules_triggered"]
     assert outcomes[-1]["alert_triggered"] is True
-    assert outcomes[0]["rule_assessment_coverage"] < outcomes[-1]["rule_assessment_coverage"]
+    assert (
+        outcomes[0]["rule_assessment_coverage"]
+        < outcomes[-1]["rule_assessment_coverage"]
+    )
 
 
 @pytest.mark.asyncio
@@ -66,11 +83,17 @@ async def test_instant_preview_then_persistence_uses_distinct_history():
     session = AsyncMock()
     session.add = MagicMock()
     session.__aenter__.return_value = session
-    service = DetectionService(db_session_maker=MagicMock(return_value=session), rule_config=RuleConfig())
+    service = DetectionService(
+        db_session_maker=MagicMock(return_value=session), rule_config=RuleConfig()
+    )
     for row in track():
         service.evaluate_record_instant(row)
         await service.process_record(row)
-    alerts = [call.args[0] for call in session.add.call_args_list if isinstance(call.args[0], Alert)]
+    alerts = [
+        call.args[0]
+        for call in session.add.call_args_list
+        if isinstance(call.args[0], Alert)
+    ]
     assert len(alerts) == 1
     assert alerts[0].rule_flags == ["rule_trajectory_turn"]
     assert len(service.instant_history["a1b2c3"]) == len(service.history["a1b2c3"]) == 3

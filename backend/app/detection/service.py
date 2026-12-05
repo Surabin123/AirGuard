@@ -175,8 +175,20 @@ class DetectionService:
                 config=self.rule_config,
             )
 
-        rule_turn, _, _ = check_trajectory_turn(prev_history[1] if len(prev_history) > 1 else None, prev_record, record, self.rule_config)
-        rule_flags = [rule_jump, rule_dup, rule_climb, rule_alt_vel, rule_low_signal, rule_turn]
+        rule_turn, _, _ = check_trajectory_turn(
+            prev_history[1] if len(prev_history) > 1 else None,
+            prev_record,
+            record,
+            self.rule_config,
+        )
+        rule_flags = [
+            rule_jump,
+            rule_dup,
+            rule_climb,
+            rule_alt_vel,
+            rule_low_signal,
+            rule_turn,
+        ]
 
         # Check rolling kinematic window for ML models
         states = [record] + prev_history[:4]
@@ -303,9 +315,7 @@ class DetectionService:
         score_entry = {
             "ensemble_score": ensemble_score,
             "alert_triggered": bool(is_alert_triggered and not is_suppressed),
-            "rules_triggered": [
-                RULE_NAMES[i] for i, f in enumerate(rule_flags) if f
-            ],
+            "rules_triggered": [RULE_NAMES[i] for i, f in enumerate(rule_flags) if f],
             "autoencoder_score": ae_score,
             "receiver_consistency_score": trilateration_score,
             "combined_risk_score": combined_risk_score,
@@ -643,8 +653,20 @@ class DetectionService:
         rules_latency = time.perf_counter() - rules_start
         PIPELINE_STAGE_LATENCY.labels(stage="rules").observe(rules_latency)
 
-        rule_turn, turn_reason, turn_evidence = check_trajectory_turn(prev_history[1] if len(prev_history) > 1 else None, prev_record, record, self.rule_config)
-        rule_flags = [rule_jump, rule_dup, rule_climb, rule_alt_vel, rule_low_signal, rule_turn]
+        rule_turn, turn_reason, turn_evidence = check_trajectory_turn(
+            prev_history[1] if len(prev_history) > 1 else None,
+            prev_record,
+            record,
+            self.rule_config,
+        )
+        rule_flags = [
+            rule_jump,
+            rule_dup,
+            rule_climb,
+            rule_alt_vel,
+            rule_low_signal,
+            rule_turn,
+        ]
         reasons = [
             r
             for r in [
@@ -852,9 +874,7 @@ class DetectionService:
             "trust_score": trust_val,
             "evidence_confidence": evidence_confidence,
             "assessment_status": assessment_status,
-            "rules_triggered": [
-                RULE_NAMES[i] for i, f in enumerate(rule_flags) if f
-            ],
+            "rules_triggered": [RULE_NAMES[i] for i, f in enumerate(rule_flags) if f],
             "ensemble_score": ensemble_score,
             "alert_triggered": bool(is_alert_triggered and not is_suppressed),
             "autoencoder_score": ae_score,
@@ -1026,9 +1046,7 @@ class DetectionService:
                             icao24=record["icao24"],
                             aircraft_state_id=state_id,
                             rule_flags=[
-                                RULE_NAMES[i]
-                                for i, f in enumerate(rule_flags)
-                                if f
+                                RULE_NAMES[i] for i, f in enumerate(rule_flags) if f
                             ],
                             ensemble_score=ensemble_score,
                             autoencoder_score=ae_score,
