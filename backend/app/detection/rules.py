@@ -37,12 +37,10 @@ class RuleConfig(BaseModel):
 
     # 4. Altitude/Velocity Mismatch
     # Citation: Ground roll take-off decision speed (V1) rarely exceeds 150 knots (~77 m/s) on runway.
-    # Safe taxi speed is under 30 knots. Any target on the ground at >100 meters altitude
-    # or traveling at aircraft cruise speeds is physically inconsistent.
-    # Conversely, airborne state with 0 altitude and 0 velocity indicates data inconsistency/spoofing.
+    # Ground height checks require a compatible local elevation reference.
     max_ground_altitude_m: float = Field(
         default=100.0,
-        description="Maximum altitude threshold allowed when on_ground is True",
+        description="Maximum height above known local ground elevation when on_ground is True",
     )
     max_ground_speed_ms: float = Field(
         default=77.0, description="Maximum velocity allowed when on_ground is True"
@@ -279,20 +277,28 @@ def check_altitude_velocity_mismatch(
     velocity_ms: float,
     on_ground: bool,
     config: RuleConfig = RuleConfig(),
+    *,
+    ground_elevation_m: float | None = None,
 ) -> tuple[bool, str | None, dict[str, Any]]:
     """Validates physical consistency of speed, height, and land/airborne status flags."""
     evidence = {
         "altitude_m": altitude_m,
         "velocity_ms": velocity_ms,
         "on_ground": on_ground,
+        "ground_elevation_m": ground_elevation_m,
     }
 
     if on_ground:
-        # Check if ground vehicle is at high altitude
-        if altitude_m > config.max_ground_altitude_m:
+        # Provider altitude is relative to sea level, which can be far below
+        # an airport. Compare height above ground only with a known elevation
+        # in a compatible altitude reference.
+        if (
+            ground_elevation_m is not None
+            and altitude_m - ground_elevation_m > config.max_ground_altitude_m
+        ):
             reason = (
-                f"Physical inconsistency: Target reports on_ground=True but has altitude "
-                f"of {altitude_m:.1f}m (exceeds ground boundary limit of {config.max_ground_altitude_m:.1f}m)."
+                f"Reported on ground but estimated height above ground is "
+                f"{altitude_m - ground_elevation_m:.1f}m (limit {config.max_ground_altitude_m:.1f}m)."
             )
             return True, reason, evidence
 
@@ -306,7 +312,11 @@ def check_altitude_velocity_mismatch(
 
     else:  # Airborne (on_ground is False)
         # Check if airborne target has zero altitude and speed below stall limits
-        if altitude_m <= 0.0 and velocity_ms < config.min_flight_speed_ms:
+        if (
+            ground_elevation_m is not None
+            and altitude_m <= ground_elevation_m
+            and velocity_ms < config.min_flight_speed_ms
+        ):
             reason = (
                 f"Physical inconsistency: Target reports on_ground=False (airborne) but has zero altitude "
                 f"and speed below flight stall threshold ({velocity_ms:.1f} m/s < {config.min_flight_speed_ms:.1f} m/s)."

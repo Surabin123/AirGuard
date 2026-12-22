@@ -139,7 +139,8 @@ function loadSavedFlights(): Flight[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as Flight[];
+      // A browser snapshot is historical until the server sends a fresh report.
+      return (parsed as Flight[]).map(flight => ({ ...flight, staleness_status: 'STALE' as const }));
     }
   } catch (e) {
     console.warn("Could not load persisted flights snapshot:", e);

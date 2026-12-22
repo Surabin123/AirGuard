@@ -58,6 +58,9 @@ class AircraftState(Base):
 
 class Alert(Base):
     __tablename__ = "alerts"
+    __table_args__ = (
+        Index("idx_alerts_icao_detected_desc", "icao24", text("detected_at DESC")),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     icao24: Mapped[str] = mapped_column(String(6))
@@ -94,6 +97,9 @@ class AircraftAssessment(Base):
     """Versioned detector output for every persisted telemetry observation."""
 
     __tablename__ = "aircraft_assessments"
+    __table_args__ = (
+        Index("idx_assessments_icao_assessed_desc", "icao24", text("assessed_at DESC")),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     aircraft_state_id: Mapped[int] = mapped_column(

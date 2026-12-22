@@ -130,12 +130,30 @@ def test_altitude_velocity_mismatch_boundary():
     )
     assert not flagged
 
-    # Case B: On ground but at cruise altitude (on_ground=True, alt=5000m, speed=15 m/s) -> Anomaly!
+    # A sea-level altitude alone cannot establish height above ground.
     flagged, reason, evidence = check_altitude_velocity_mismatch(
         altitude_m=5000.0, velocity_ms=15.0, on_ground=True, config=config
     )
+    assert not flagged
+
+    # A known ground elevation in the same reference permits a height check.
+    flagged, reason, evidence = check_altitude_velocity_mismatch(
+        altitude_m=5000.0,
+        velocity_ms=15.0,
+        on_ground=True,
+        config=config,
+        ground_elevation_m=100.0,
+    )
     assert flagged
-    assert "reports on_ground=True but has altitude" in reason
+    assert "height above ground" in reason
+    flagged, _, _ = check_altitude_velocity_mismatch(
+        altitude_m=5000.0,
+        velocity_ms=15.0,
+        on_ground=True,
+        config=config,
+        ground_elevation_m=4990.0,
+    )
+    assert not flagged
 
     # Case C: On ground but traveling supersonic (on_ground=True, alt=10m, speed=350 m/s) -> Anomaly!
     flagged, reason, evidence = check_altitude_velocity_mismatch(
@@ -152,7 +170,11 @@ def test_altitude_velocity_mismatch_boundary():
 
     # Case E: Airborne but static on the ground (on_ground=False, alt=0m, speed=5 m/s) -> Anomaly!
     flagged, reason, evidence = check_altitude_velocity_mismatch(
-        altitude_m=0.0, velocity_ms=5.0, on_ground=False, config=config
+        altitude_m=0.0,
+        velocity_ms=5.0,
+        on_ground=False,
+        config=config,
+        ground_elevation_m=0.0,
     )
     assert flagged
     assert "reports on_ground=False (airborne) but has zero altitude" in reason

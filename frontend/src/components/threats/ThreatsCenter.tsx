@@ -3,6 +3,7 @@ import type { AlertLog } from '../../types';
 import { updateAlertStatus } from '../../services/api';
 import { AlertExplanationPanel } from './AlertExplanationPanel';
 import { InvestigationReportPanel } from '../investigation/InvestigationReportPanel';
+import { explainAlertReason, formatAlertTime } from '../../utils/alertPresentation';
 
 interface ThreatsCenterProps {
   alerts: AlertLog[];
@@ -32,6 +33,8 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'OPERATIONS' | 'FULL_TABLE'>('OPERATIONS');
+  const [visibleCount, setVisibleCount] = useState(50);
+  const [detailPanel, setDetailPanel] = useState<'evidence' | 'report' | null>(null);
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
@@ -118,11 +121,11 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
               Airspace Threat & Anomaly Operations
             </h2>
             <span className="px-3 py-0.5 rounded-full bg-rose-950/60 border border-rose-700/70 text-rose-300 text-xs font-mono font-bold">
-              {alerts.length} Total Alerts
+              {alerts.length} loaded alerts
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Real-time security alert queue, state machine lifecycle management & counter-evidence triage
+            Alerts are observations for review. They do not confirm a threat. Select one to review its reason and status.
           </p>
         </div>
 
@@ -253,13 +256,9 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
               {filteredAlerts.length === 0 ? (
                 <div className="p-8 text-center text-slate-500 text-xs">No alerts match the active filter criteria.</div>
               ) : (
-                filteredAlerts.map((a) => {
+                filteredAlerts.slice(0, visibleCount).map((a) => {
                   const isSelected = String(a.id) === String(selectedAlert?.id);
-                  const timeStr = new Date(a.timestamp).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  });
+                  const timeStr = formatAlertTime(a.detected_at, a.timestamp);
                   const icao = a.icao24 || a.flightId || 'UNKNOWN';
                   const reason = a.reason || a.reason_text || a.type || 'Telemetry Anomaly';
                   const risk =
@@ -268,13 +267,13 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                       : typeof a.combined_risk_score === 'number'
                       ? a.combined_risk_score
                       : a.scoreImpact
-                      ? a.scoreImpact / 100
-                      : 0.5;
+                      ? Math.abs(a.scoreImpact) / 100
+                      : 0;
 
                   return (
                     <div
                       key={a.id}
-                      onClick={() => setSelectedAlertId(a.id)}
+                      onClick={() => { setSelectedAlertId(a.id); setDetailPanel(null); }}
                       className={`p-3.5 rounded-xl border transition-all cursor-pointer space-y-2 ${
                         isSelected
                           ? 'bg-slate-800/90 border-cyan-500 shadow-lg ring-1 ring-cyan-500/40'
@@ -294,7 +293,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                       </div>
 
                       <div className="text-xs text-slate-300 leading-snug line-clamp-2 font-normal">
-                        {reason}
+                        {explainAlertReason(reason)}
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono pt-1.5 border-t border-slate-800/60">
@@ -309,6 +308,11 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                     </div>
                   );
                 })
+              )}
+              {filteredAlerts.length > visibleCount && (
+                <button onClick={() => setVisibleCount(n => n + 50)} className="w-full rounded-lg border border-slate-700 p-2 text-sm text-cyan-300">
+                  Show more alerts
+                </button>
               )}
             </div>
           </div>
@@ -333,7 +337,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                         </span>
                       </div>
                       <span className="text-xs text-slate-400 mt-1 block">
-                        Observed Event: {new Date(selectedAlert.timestamp).toLocaleString()}
+                        Observed: {formatAlertTime(selectedAlert.detected_at, selectedAlert.timestamp)}
                       </span>
                     </div>
 
@@ -348,10 +352,10 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                   {/* Anomaly Description Block */}
                   <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
                     <span className="text-[11px] font-mono font-semibold uppercase text-slate-400 block">
-                      Detection Attribution Summary
+                      Why this was flagged
                     </span>
                     <p className="text-xs text-slate-100 leading-relaxed font-sans">
-                      {sReason}
+                      {explainAlertReason(sReason)}
                     </p>
                   </div>
 
@@ -359,7 +363,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                   <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase font-mono text-slate-300">
-                        Lifecycle State Transition
+                        Review status
                       </span>
                       <div>Current: {getStatusBadge(selectedAlert.status, selectedAlert.acknowledged)}</div>
                     </div>
@@ -405,7 +409,14 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                   </div>
 
                   {Number.isInteger(Number(selectedAlert.id))
-                    ? <><AlertExplanationPanel alertId={Number(selectedAlert.id)} canAttach={canAttachExplanation} onOpenReplay={onOpenReplay}/><InvestigationReportPanel alertId={Number(selectedAlert.id)} /></>
+                    ? <>
+                      <div className="flex gap-2">
+                        <button onClick={() => setDetailPanel(p => p === 'evidence' ? null : 'evidence')} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-cyan-300">View evidence</button>
+                        <button onClick={() => setDetailPanel(p => p === 'report' ? null : 'report')} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-cyan-300">Open report tools</button>
+                      </div>
+                      {detailPanel === 'evidence' && <AlertExplanationPanel key={selectedAlert.id} alertId={Number(selectedAlert.id)} canAttach={canAttachExplanation} onOpenReplay={onOpenReplay}/>}
+                      {detailPanel === 'report' && <InvestigationReportPanel key={selectedAlert.id} alertId={Number(selectedAlert.id)} />}
+                    </>
                     : <p className="text-amber-300 text-xs">This transient alert has no persisted identifier for evidence lookup.</p>}
                 </div>
               );
@@ -435,7 +446,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                 return (
                   <tr key={a.id} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-3 px-4 font-mono text-slate-400 whitespace-nowrap">
-                      {new Date(a.timestamp).toLocaleString()}
+                    {formatAlertTime(a.detected_at, a.timestamp)}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="font-bold text-slate-100">{a.callsign || icao.toUpperCase()}</div>

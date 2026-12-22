@@ -1,202 +1,112 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import type { SourceHealthDetail, DataQualityMetrics } from '../../types';
-import { fetchSourceHealthDetail, fetchDataQualityMetrics } from '../../services/api';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { SourceHealthDetail } from '../../types';
+import { API_BASE, fetchSourceHealthDetail, fetchWithAuth } from '../../services/api';
+
+const descriptions: Record<SourceHealthDetail['current_freshness'], string> = {
+  LIVE: 'A recent update has arrived from OpenSky.',
+  REFRESHING: 'An update is being requested.',
+  RECENT: 'Showing the latest received snapshot. Updates arrive on the provider polling schedule.',
+  STALE: 'The latest snapshot is older than the expected update interval.',
+  OFFLINE: 'No sufficiently recent update is available. Previously received data may still be shown.',
+};
+
+function ageLabel(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) return 'Unknown';
+  if (seconds < 60) return `${Math.round(seconds)} sec`;
+  return `${Math.floor(seconds / 60)} min ${Math.floor(seconds % 60)} sec`;
+}
 
 export const SourceHealthCenter: React.FC = () => {
-  const [sourceHealth, setSourceHealth] = useState<SourceHealthDetail | null>(null);
-  const [dataQuality, setDataQuality] = useState<DataQualityMetrics | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<SourceHealthDetail | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(true);
 
-  const loadData = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    Promise.all([fetchSourceHealthDetail(), fetchDataQualityMetrics()])
-      .then(([src, qual]) => {
-        setSourceHealth(src);
-        setDataQuality(qual);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message || 'Failed to load source health metrics');
-        setLoading(false);
-      });
+  const load = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const data = await fetchSourceHealthDetail();
+      if (mounted.current) { setSource(data); setError(''); }
+    } catch {
+      if (mounted.current) setError('Could not load source status. Try again.');
+    } finally { busy.current = false; }
   }, []);
 
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 10000);
-    return () => clearInterval(interval);
-  }, [loadData]);
+    mounted.current = true;
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 30000);
+    return () => { mounted.current = false; window.clearInterval(timer); };
+  }, [load]);
 
-  const getFreshnessBadge = (status: string) => {
-    switch (status) {
-      case 'LIVE':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/40 text-emerald-300 border border-emerald-800/80 text-xs font-bold font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> LIVE STREAM
-          </span>
-        );
-      case 'REFRESHING':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-950/40 text-sky-300 border border-sky-800/80 text-xs font-bold font-mono">
-            <span>↻</span> REFRESHING
-          </span>
-        );
-      case 'RECENT':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-950/40 text-sky-300 border border-sky-800/80 text-xs font-bold font-mono">
-            <span>●</span> RECENT
-          </span>
-        );
-      case 'STALE':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-950/40 text-amber-300 border border-amber-800/80 text-xs font-bold font-mono">
-            <span>⚠</span> STALE
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-950/40 text-rose-300 border border-rose-800/80 text-xs font-bold font-mono">
-            <span>✕</span> OFFLINE
-          </span>
-        );
-    }
+  const requestUpdate = async () => {
+    setRefreshing(true);
+    setNotice('');
+    try {
+      const response = await fetchWithAuth(`${API_BASE}/api/v1/system/refresh`, { method: 'POST' });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || 'Could not request an update.');
+      }
+      setNotice('Update requested. The status will change when OpenSky responds.');
+      void load();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not request an update.');
+    } finally { setRefreshing(false); }
   };
 
   return (
-    <div className="bg-[#0b1220] border border-slate-800 rounded-xl p-5 sm:p-6 text-slate-100 shadow-xl space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800/80 gap-3">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight uppercase font-mono">
-            Data Source Health & Telemetry Quality
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Production-grade source continuity, snapshot freshness, and vector normalization telemetry
-          </p>
-        </div>
-        <button
-          onClick={loadData}
-          className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-mono font-semibold transition-colors shadow-sm self-start sm:self-center cursor-pointer"
-        >
-          ↻ Refresh Metrics
-        </button>
-      </div>
-
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/50 text-rose-300 text-xs flex items-center gap-2">
-          <span>▲</span>
-          <span>{error}</span>
-        </div>
-      )}
-
-      {loading && !sourceHealth && (
-        <div className="p-12 text-center text-xs text-slate-400">
-          Polling surveillance source health telemetry...
-        </div>
-      )}
-
-      {sourceHealth && (
-        <div className="space-y-5">
-          {/* Primary Source Provenance Card */}
-          <div className="p-5 rounded-xl bg-[#0f172a]/90 border border-slate-800 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <span className="text-[11px] font-mono font-semibold text-sky-400 uppercase tracking-wider block">
-                  Primary Surveillance Source
-                </span>
-                <div className="text-lg font-bold text-white font-sans mt-0.5">
-                  {sourceHealth.source_name} ({sourceHealth.provider_type})
-                </div>
-              </div>
-              <div className="self-start sm:self-center">
-                {getFreshnessBadge(sourceHealth.current_freshness)}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-800/60">
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800">
-                <span className="text-[10px] uppercase font-mono text-slate-500 block">Snapshot Age</span>
-                <span className="text-sm font-bold font-mono text-slate-200">
-                  {sourceHealth.snapshot_age_seconds !== null && sourceHealth.snapshot_age_seconds !== undefined
-                    ? `${sourceHealth.snapshot_age_seconds.toFixed(1)}s`
-                    : 'N/A'}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800">
-                <span className="text-[10px] uppercase font-mono text-slate-500 block">Request Status</span>
-                <span className="text-sm font-bold font-mono text-emerald-400">
-                  {sourceHealth.request_status}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800">
-                <span className="text-[10px] uppercase font-mono text-slate-500 block">Rate Limit State</span>
-                <span className="text-sm font-bold font-mono text-slate-200">
-                  {sourceHealth.rate_limit_remaining || 'NOMINAL'}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800">
-                <span className="text-[10px] uppercase font-mono text-slate-500 block">Connection</span>
-                <span className="text-sm font-bold font-mono text-sky-400">
-                  {sourceHealth.connection_status}
-                </span>
-              </div>
-            </div>
+    <section className="bg-[#0b1220] border border-slate-800 rounded-xl p-5 sm:p-6 text-slate-100 space-y-5">
+      <header>
+        <h2 className="text-2xl font-bold text-white">Data sources</h2>
+        <p className="text-sm text-slate-400 mt-1">See where aircraft reports come from and how recently they arrived.</p>
+      </header>
+      {error && <p role="alert" className="text-rose-300">{error} <button onClick={() => void load()} className="underline">Retry</button></p>}
+      {!source && !error && <p role="status" className="text-slate-400">Loading source status…</p>}
+      {source && <>
+        <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-lg font-semibold">OpenSky Network</h3>
+            <span className={`rounded-full px-3 py-1 text-xs font-bold ${source.current_freshness === 'LIVE' || source.current_freshness === 'RECENT' ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'}`}>
+              {source.current_freshness}
+            </span>
           </div>
-
-          {/* Telemetry Normalization & Quality Metrics */}
-          {dataQuality && (
-            <div className="p-5 rounded-xl bg-[#0f172a]/90 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase font-mono tracking-wider text-slate-300">
-                  Vector Pipeline Telemetry & Filtering Integrity
-                </span>
-                <span className="text-[11px] font-mono text-slate-500">
-                  Total Vectors Processed
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
-                  <span className="text-[11px] font-mono uppercase text-slate-400 block">Received Vectors</span>
-                  <span className="text-xl font-bold font-mono text-white mt-1 block">
-                    {dataQuality.total_received_vectors?.toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-emerald-900/40">
-                  <span className="text-[11px] font-mono uppercase text-emerald-400 block">Normalized Vectors</span>
-                  <span className="text-xl font-bold font-mono text-emerald-300 mt-1 block">
-                    {dataQuality.total_normalized_vectors?.toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-rose-900/40">
-                  <span className="text-[11px] font-mono uppercase text-rose-400 block">Rejected Vectors</span>
-                  <span className="text-xl font-bold font-mono text-rose-300 mt-1 block">
-                    {dataQuality.total_rejected_vectors?.toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-purple-900/40">
-                  <span className="text-[11px] font-mono uppercase text-purple-400 block">Ingestion Latency</span>
-                  <span className="text-xl font-bold font-mono text-purple-300 mt-1 block">
-                    {dataQuality.average_ingestion_latency_ms?.toFixed(1)} ms
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-900/50 border border-slate-800 text-xs text-slate-400 leading-relaxed font-sans">
-                <b>Source Integrity Notice:</b> Telemetry is strictly ingested as OpenSky State-Vector data. Raw radio / multilateration is only claimed when calibrated SDR receiver ground networks are connected.
-              </div>
-            </div>
-          )}
+          <p className="text-sm text-slate-300">{descriptions[source.current_freshness] || descriptions.OFFLINE}</p>
+          <p className="text-sm text-slate-400">Last successful update was {ageLabel(source.snapshot_age_seconds)} ago.</p>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => void load()} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">Refresh status</button>
+            <button disabled={refreshing || source.refresh_in_progress || source.manual_refresh_pending}
+              onClick={() => void requestUpdate()} className="rounded-lg bg-cyan-500 px-3 py-2 text-sm font-semibold text-black disabled:opacity-50">
+              {refreshing ? 'Requesting…' : 'Request new data'}
+            </button>
+          </div>
+          {notice && <p role="status" className="text-sm text-sky-300">{notice}</p>}
         </div>
-      )}
-    </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {[
+            ['Reports received', source.records_received],
+            ['Reports accepted', source.records_normalized],
+            ['Reports rejected', source.records_rejected],
+          ].map(([label, value]) => <div key={label} className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
+            <div className="text-sm text-slate-400">{label}</div>
+            <div className="text-xl font-semibold">{Number(value).toLocaleString()}</div>
+          </div>)}
+        </div>
+        <p className="text-sm text-slate-400">OpenSky supplies reported aircraft positions, altitude and movement. Coverage and update times vary. A report can be incomplete or delayed.</p>
+        <details className="rounded-lg border border-slate-800 p-4 text-sm text-slate-400">
+          <summary className="cursor-pointer text-slate-200">Technical details</summary>
+          <dl className="mt-3 space-y-1">
+            <div>Source type · {source.provider_type}</div>
+            <div>Last request · {source.request_status}</div>
+            <div>Upstream status · {source.connection_status}</div>
+            <div>Remaining request allowance · {source.rate_limit_remaining || 'Unknown'}</div>
+            <div>{source.provenance_notice}</div>
+          </dl>
+        </details>
+      </>}
+    </section>
   );
 };

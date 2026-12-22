@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import type { WatchlistItem } from '../../types';
 import { fetchWatchlist, addToWatchlist, removeFromWatchlist } from '../../services/api';
 
@@ -18,6 +18,13 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
   const [newNotes, setNewNotes] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(50);
+  const filteredItems = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return items.filter(item => !query || [item.icao24, item.callsign, item.priority, item.notes]
+      .some(value => value?.toLowerCase().includes(query)));
+  }, [items, search]);
 
   const loadWatchlist = useCallback(() => {
     setLoading(true);
@@ -111,7 +118,7 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
             Priority Watchlist & Monitored Targets
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Operator-curated high-priority target queue with persistent surveillance tagging
+            Save aircraft for follow-up, add notes, and open their details.
           </p>
         </div>
 
@@ -131,6 +138,9 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
           <span>{error}</span>
         </div>
       )}
+      <input type="search" aria-label="Search watchlist" placeholder="Search flight, aircraft ID, priority or notes"
+        value={search} onChange={e => { setSearch(e.target.value); setVisibleCount(50); }}
+        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm" />
 
       {/* Add Target Form Modal / Collapsible */}
       {showAddForm && (
@@ -217,7 +227,7 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
       )}
 
       {/* Target Queue Table */}
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="p-12 text-center text-xs text-slate-400">
           Loading monitored targets...
         </div>
@@ -242,7 +252,7 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 bg-[#0f172a]/60">
-              {items.map((item) => (
+              {filteredItems.slice(0, visibleCount).map((item) => (
                 <tr key={item.id} className="hover:bg-slate-800/50 transition-colors">
                   <td className="py-3 px-4 whitespace-nowrap">
                     {getPriorityBadge(item.priority)}
@@ -277,6 +287,8 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
               ))}
             </tbody>
           </table>
+          {filteredItems.length === 0 && <p className="p-4 text-sm text-slate-400">No matching aircraft.</p>}
+          {filteredItems.length > visibleCount && <button onClick={() => setVisibleCount(n => n + 50)} className="p-3 text-sm text-cyan-300">Show more</button>}
         </div>
       )}
     </div>

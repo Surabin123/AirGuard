@@ -381,6 +381,9 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
   const [isNearbyOpen, setIsNearbyOpen] = useState<boolean>(false);
   const [isLayerMenuOpen, setIsLayerMenuOpen] = useState<boolean>(false);
   const [isRegionMenuOpen, setIsRegionMenuOpen] = useState<boolean>(false);
+  const [coordinateInput, setCoordinateInput] = useState('');
+  const [coordinateError, setCoordinateError] = useState('');
+  const [sidebarLimit, setSidebarLimit] = useState(100);
   const [quickFilter, setQuickFilter] = useState<'all' | 'flagged' | 'airborne'>('all');
 
   // Fullscreen & Right Sidebar state
@@ -525,15 +528,14 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
 
       const theme = getFlightStatusTheme(flight);
       const heading = Number.isFinite(flight.heading) ? flight.heading : 0;
-      const isPriorityStatus = theme.statusLabel === 'CRITICAL' || theme.statusLabel === 'REVIEW';
 
-      if (isLowDetailZoom && !isPriorityStatus) {
+      if (isLowDetailZoom) {
         drawFastAircraftSymbol(ctx, x, y, heading, baseSize, theme);
       } else {
         drawAnimatedAircraft(ctx, x, y, heading, baseSize, theme, false, false, timeSec);
       }
 
-      if (showCallsigns && flight.callsign && (isPriorityStatus || badgesDrawn < maxBadgesPerFrame)) {
+      if (showCallsigns && flight.callsign && badgesDrawn < maxBadgesPerFrame) {
         const airline = getAirlineDisplayName(flight.callsign);
         drawCallsignAndCompanyBadge(ctx, x, y, flight.callsign, airline, theme, false, showCompanyInTag);
         badgesDrawn++;
@@ -606,8 +608,12 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
   // Continuous animation loop for strobes and expanding sonar rings
   useEffect(() => {
     let animId: number;
-    const loop = () => {
-      renderCanvas();
+    let lastDraw = 0;
+    const loop = (time: number) => {
+      if (time - lastDraw >= 33) {
+        renderCanvas();
+        lastDraw = time;
+      }
       animId = requestAnimationFrame(loop);
     };
     animId = requestAnimationFrame(loop);
@@ -1093,7 +1099,7 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
               </button>
 
               {isRegionMenuOpen && (
-                <div className="absolute top-full left-0 mt-1.5 w-48 bg-[#081020]/98 border border-cyan-500/30 rounded-xl p-1.5 shadow-2xl backdrop-blur-2xl z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="absolute top-full left-0 mt-1.5 w-64 bg-[#081020]/98 border border-cyan-500/30 rounded-xl p-1.5 shadow-2xl backdrop-blur-2xl z-50">
                   {REGION_CENTERS.map((reg) => (
                     <button
                       key={reg.name}
@@ -1112,6 +1118,25 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
                       {activeRegion === reg.name && <span className="text-cyan-400 font-bold">✓</span>}
                     </button>
                   ))}
+                  <form className="border-t border-white/10 mt-2 pt-2 space-y-2" onSubmit={e => {
+                    e.preventDefault();
+                    const parts = coordinateInput.split(',').map(s => s.trim());
+                    const [lat, lng] = parts.map(Number);
+                    if (parts.length !== 2 || parts.some(s => !s) || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+                      setCoordinateError('Enter latitude, longitude, such as 18.52, 73.86.');
+                      return;
+                    }
+                    zoomToRegion('Custom location', lat, lng, 10);
+                    setCoordinateError('');
+                    setIsRegionMenuOpen(false);
+                  }}>
+                    <label className="block text-xs text-slate-300">Go to coordinates
+                      <input value={coordinateInput} onChange={e => setCoordinateInput(e.target.value)}
+                        placeholder="Latitude, longitude" className="mt-1 w-full rounded bg-slate-900 border border-slate-700 px-2 py-1.5 text-sm" />
+                    </label>
+                    {coordinateError && <p role="alert" className="text-xs text-amber-300">{coordinateError}</p>}
+                    <button type="submit" className="w-full rounded bg-cyan-700 px-2 py-1 text-xs text-white">Go</button>
+                  </form>
                   <div className="border-t border-white/10 my-1" />
                   <button
                     type="button"
@@ -1138,7 +1163,7 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                All ({flights.length})
+                All aircraft ({flights.length})
               </button>
               <button
                 onClick={() => setQuickFilter('flagged')}
@@ -1158,9 +1183,13 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Cruising (&gt;10k ft)
+                Above 10,000 ft
               </button>
             </div>
+            <details className="text-xs text-slate-300">
+              <summary className="cursor-pointer">What do these filters mean?</summary>
+              <p className="mt-1 max-w-sm rounded-lg bg-slate-950 p-2">All shows available reports. Flagged shows reports marked for review by the app. Above 10,000 ft filters by reported altitude and can include climbing or descending aircraft.</p>
+            </details>
           </div>
 
           {/* Right: Map Style, Fullscreen, Live Count */}
@@ -1843,7 +1872,7 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
                       No matching aircraft found in current airspace sector.
                     </div>
                   ) : (
-                    filteredSidebarFlights.map((f) => {
+                    filteredSidebarFlights.slice(0, sidebarLimit).map((f) => {
                       const airline = getAirlineDisplayName(f.callsign);
                       return (
                         <button
@@ -1901,6 +1930,9 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
                         </button>
                       );
                     })
+                  )}
+                  {filteredSidebarFlights.length > sidebarLimit && (
+                    <button onClick={() => setSidebarLimit(n => n + 100)} className="w-full rounded-lg border border-slate-700 p-2 text-xs text-cyan-300">Show more aircraft</button>
                   )}
                 </div>
               </div>

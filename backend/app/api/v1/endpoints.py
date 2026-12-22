@@ -457,6 +457,11 @@ async def get_aircraft(
     # be served with its original observation timestamps.
     service = active_ingestion_service
     snapshot = getattr(service, "last_valid_snapshot", None) if service else None
+    if service is not None and snapshot is None:
+        # During startup the source has not published a validated snapshot.
+        # A full historical database scan is slow and would appear to be live.
+        response.headers["X-AirGuard-Snapshot-Authoritative"] = "false"
+        return []
     if snapshot is not None:
         response.headers["X-AirGuard-Snapshot-Authoritative"] = "true"
         poll_interval = float(
@@ -468,7 +473,7 @@ async def get_aircraft(
         det_svc = active_detection_service
         redis_scores: dict[str, Any] = {}
         try:
-            raw_scores = await redis_client.hgetall("airguard:latest_scores")
+            raw_scores = await redis_client.hgetall("airguard:latest_scores") if det_svc is None else None
             if raw_scores:
                 redis_scores = {
                     k: json.loads(v) if isinstance(v, str) else v
@@ -492,16 +497,11 @@ async def get_aircraft(
                 observed_at = observed_at.replace(tzinfo=timezone.utc)
             age = max(0.0, (now - observed_at).total_seconds())
 
+            # The stream worker evaluates observations. Reading the map must
+            # not synchronously evaluate every unprocessed aircraft.
             score_data = (
-                det_svc.get_latest_score(record["icao24"])
-                if det_svc and det_svc.get_latest_score(record["icao24"])
-                else redis_scores.get(record["icao24"])
-            )
-            if not score_data and det_svc:
-                try:
-                    score_data = det_svc.evaluate_record_instant(record)
-                except Exception:
-                    score_data = None
+                det_svc.get_latest_score(record["icao24"]) if det_svc else None
+            ) or redis_scores.get(record["icao24"])
             comb_risk = score_data.get("combined_risk_score") if score_data else None
             trust_val = (
                 score_data.get("trust_score")
@@ -518,7 +518,7 @@ async def get_aircraft(
             )
 
             items.append(
-                AircraftStateResponse(
+                dict(
                     id=None,
                     icao24=record["icao24"],
                     callsign=record.get("callsign"),
@@ -530,7 +530,7 @@ async def get_aircraft(
                     heading_deg=record["heading_deg"],
                     vertical_rate_ms=record["vertical_rate_ms"],
                     on_ground=record["on_ground"],
-                    received_at=observed_at,
+                    received_at=observed_at.isoformat(),
                     source=record.get("source", service.source_adapter.name),
                     reported_nic=record.get("reported_nic"),
                     data_quality=record.get("data_quality") or {},
@@ -545,11 +545,19 @@ async def get_aircraft(
                     assessment_status=ass_status,
                 )
             )
+            if limit is not None and len(items) >= offset + limit:
+                break
         if offset:
             items = items[offset:]
         if limit is not None:
             items = items[:limit]
-        return items
+        # The live feed is already normalized. Serialize once without running
+        # thousands of records through response-model validation on every poll.
+        return Response(
+            content=json.dumps(items, separators=(",", ":"), allow_nan=False),
+            media_type="application/json",
+            headers={"X-AirGuard-Snapshot-Authoritative": "true"},
+        )
 
     poll_interval = float(
         settings.OPENSKY_POLL_INTERVAL_SECONDS
@@ -825,6 +833,7 @@ async def get_aircraft_detail(
     icao24: str,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_viewer),
+    enrich: bool = True,
 ):
     """
     Retrieve single consolidated aircraft detail joining:
@@ -839,7 +848,7 @@ async def get_aircraft_detail(
     # 1. Fetch latest telemetry state vector
     result = await db.execute(
         select(AircraftState)
-        .where(func.lower(AircraftState.icao24) == clean_icao)
+        .where(AircraftState.icao24 == clean_icao)
         .order_by(AircraftState.received_at.desc())
         .limit(1)
     )
@@ -881,21 +890,33 @@ async def get_aircraft_detail(
     # ingestion loop never fans these external requests out across the whole sky.
     from app.ingestion.metadata_service import active_metadata_service
 
-    route_data, meta_data = await asyncio.gather(
-        route_service_instance.get_or_fetch_route(
-            clean_icao, callsign=latest_state.callsign, db=db
-        ),
-        active_metadata_service.get_aircraft_metadata(
-            clean_icao, callsign=latest_state.callsign
-        ),
-    )
+    if enrich:
+        route_data, meta_data = await asyncio.gather(
+            route_service_instance.get_or_fetch_route(
+                clean_icao, callsign=latest_state.callsign, db=db
+            ),
+            active_metadata_service.get_aircraft_metadata(
+                clean_icao, callsign=latest_state.callsign
+            ),
+        )
+    else:
+        # The initial view uses local information only. External enrichment
+        # remains available through the explicit enriched detail request.
+        route_data = route_service_instance.get_cached_route(clean_icao) or {
+            "icao24": clean_icao,
+            "session_id": route_service_instance.session_id,
+            "route_text": "Route unknown",
+        }
+        meta_data = active_metadata_service._memory_cache.get(
+            clean_icao, active_metadata_service._unavailable_result()
+        )
     route_resp = FlightRouteResponse(**route_data)
     identity_resp = AircraftIdentityResponse(**meta_data)
 
     # 4. Latest Trust Status & Risk Scoring
     alert_result = await db.execute(
         select(Alert)
-        .where(func.lower(Alert.icao24) == clean_icao)
+        .where(Alert.icao24 == clean_icao)
         .order_by(Alert.detected_at.desc())
         .limit(1)
     )
@@ -903,10 +924,7 @@ async def get_aircraft_detail(
 
     assessment_result = await db.execute(
         select(AircraftAssessment)
-        .where(
-            (AircraftAssessment.aircraft_state_id == latest_state.id)
-            | (func.lower(AircraftAssessment.icao24) == clean_icao)
-        )
+        .where(AircraftAssessment.icao24 == clean_icao)
         .order_by(AircraftAssessment.assessed_at.desc())
         .limit(1)
     )
@@ -1161,7 +1179,7 @@ async def get_aircraft_detail(
     # Sourced first seen timestamp for this aircraft in active session
     first_seen_res = await db.execute(
         select(func.min(AircraftState.received_at)).where(
-            func.lower(AircraftState.icao24) == clean_icao
+            AircraftState.icao24 == clean_icao
         )
     )
     first_seen_val = first_seen_res.scalar_one_or_none()
@@ -3077,19 +3095,75 @@ async def get_watchlist(
         .order_by(WatchlistItem.created_at.desc())
     )
     items = result.scalars().all()
-    resp = []
+    if not items:
+        return []
 
-    det_svc = active_detection_service
-
-    for item in items:
-        # Fetch latest state
-        st_res = await db.execute(
-            select(AircraftState)
-            .where(func.lower(AircraftState.icao24) == item.icao24.lower())
-            .order_by(AircraftState.received_at.desc())
-            .limit(1)
+    # Fetch the latest observations and alerts in batches. A query per
+    # watchlist item makes opening a long list increasingly slow.
+    addresses = {item.icao24.lower() for item in items}
+    ranked_states = (
+        select(
+            AircraftState.id.label("id"),
+            AircraftState.icao24.label("icao"),
+            AircraftState.received_at.label("received_at"),
+            func.row_number()
+            .over(
+                partition_by=AircraftState.icao24,
+                order_by=(AircraftState.received_at.desc(), AircraftState.id.desc()),
+            )
+            .label("rank"),
         )
-        latest_st = st_res.scalar_one_or_none()
+        .where(AircraftState.icao24.in_(addresses))
+        .subquery()
+    )
+    state_rows = (
+        await db.execute(select(ranked_states).where(ranked_states.c.rank == 1))
+    ).all()
+    states = {row.icao: row for row in state_rows}
+    ranked_alerts = (
+        select(
+            Alert.icao24.label("icao"),
+            Alert.reason_text.label("reason"),
+            func.row_number()
+            .over(
+                partition_by=Alert.icao24,
+                order_by=(Alert.detected_at.desc(), Alert.id.desc()),
+            )
+            .label("rank"),
+        )
+        .where(Alert.icao24.in_(addresses))
+        .subquery()
+    )
+    alert_rows = (
+        await db.execute(select(ranked_alerts).where(ranked_alerts.c.rank == 1))
+    ).all()
+    alerts_by_icao = {row.icao: row.reason for row in alert_rows}
+    assessment_rows = (
+        (
+            await db.execute(
+                select(
+                    AircraftAssessment.aircraft_state_id,
+                    AircraftAssessment.combined_risk_score,
+                )
+                .where(
+                    AircraftAssessment.aircraft_state_id.in_(
+                        [row.id for row in state_rows]
+                    )
+                )
+                .order_by(AircraftAssessment.assessed_at.desc())
+            )
+        ).all()
+        if state_rows
+        else []
+    )
+    assessments = {}
+    for row in assessment_rows:
+        assessments.setdefault(row.aircraft_state_id, row.combined_risk_score)
+
+    resp = []
+    det_svc = active_detection_service
+    for item in items:
+        latest_st = states.get(item.icao24.lower())
         trust_val = None
         risk_val = None
         staleness = "LOST"
@@ -3108,26 +3182,11 @@ async def get_watchlist(
                     risk_val
                 )
             else:
-                ass_res = await db.execute(
-                    select(AircraftAssessment)
-                    .where(AircraftAssessment.aircraft_state_id == latest_st.id)
-                    .limit(1)
-                )
-                ass = ass_res.scalar_one_or_none()
-                if ass:
-                    risk_val = ass.combined_risk_score
+                if latest_st.id in assessments:
+                    risk_val = assessments[latest_st.id]
                     trust_val = derive_trust_score(risk_val)
 
-        # Check last alert
-        al_res = await db.execute(
-            select(Alert)
-            .where(func.lower(Alert.icao24) == item.icao24.lower())
-            .order_by(Alert.detected_at.desc())
-            .limit(1)
-        )
-        al = al_res.scalar_one_or_none()
-        if al:
-            last_evt = al.reason_text
+        last_evt = alerts_by_icao.get(item.icao24.lower()) or last_evt
 
         resp.append(
             WatchlistItemResponse(
@@ -3314,8 +3373,22 @@ async def get_source_health_detail(
     if last_update and last_update.tzinfo is None:
         last_update = last_update.replace(tzinfo=timezone.utc)
 
-    age = (now_utc - last_update).total_seconds() if last_update else None
+    age = max(0.0, (now_utc - last_update).total_seconds()) if last_update else None
     upstream_status = str(SYSTEM_STATS.get("upstream_status", "UNKNOWN"))
+    poll_interval = max(30.0, float(settings.OPENSKY_POLL_INTERVAL_SECONDS or 900))
+    freshness = (
+        "OFFLINE"
+        if age is None or upstream_status in {"UNAVAILABLE", "RATE_LIMITED"}
+        else (
+            "LIVE"
+            if age <= 30 and upstream_status == "LIVE"
+            else (
+                "RECENT"
+                if age <= poll_interval * 1.5
+                else "STALE" if age <= poll_interval * 3 else "OFFLINE"
+            )
+        )
+    )
 
     return SourceHealthDetailResponse(
         source_name=SYSTEM_STATS.get("source_name")
@@ -3325,8 +3398,16 @@ async def get_source_health_detail(
         snapshot_age_seconds=round(age, 1) if age is not None else None,
         next_attempt_at=SYSTEM_STATS.get("next_attempt_at"),
         retry_after=SYSTEM_STATS.get("retry_after"),
-        request_status=f"HTTP {SYSTEM_STATS.get('last_poll_http_status', 200)}",
-        rate_limit_remaining=str(SYSTEM_STATS.get("rate_limit_remaining") or "Nominal"),
+        request_status=(
+            f"HTTP {SYSTEM_STATS['last_poll_http_status']}"
+            if SYSTEM_STATS.get("last_poll_http_status") is not None
+            else "Unknown"
+        ),
+        rate_limit_remaining=(
+            str(SYSTEM_STATS["rate_limit_remaining"])
+            if SYSTEM_STATS.get("rate_limit_remaining") is not None
+            else "Unknown"
+        ),
         records_received=int(SYSTEM_STATS.get("last_poll_records") or 0),
         records_normalized=int(SYSTEM_STATS.get("last_normalized_records") or 0),
         records_rejected=max(
@@ -3334,11 +3415,7 @@ async def get_source_health_detail(
             int(SYSTEM_STATS.get("last_poll_records") or 0)
             - int(SYSTEM_STATS.get("last_normalized_records") or 0),
         ),
-        current_freshness=(
-            "LIVE"
-            if (age and age <= 30)
-            else ("STALE" if (age and age <= 120) else "OFFLINE")
-        ),
+        current_freshness=freshness,
         refresh_in_progress=bool(SYSTEM_STATS.get("refresh_in_progress", False)),
         manual_refresh_pending=bool(SYSTEM_STATS.get("manual_refresh_pending", False)),
         provider_type="OpenSky State-Vector Data",

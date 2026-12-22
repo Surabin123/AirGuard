@@ -24,11 +24,11 @@ const HistoricalPlaybackView = lazy(() => import('./components/airspace/Historic
 const EvidenceReplayLab = lazy(() => import('./components/airspace/EvidenceReplayLab').then(module => ({ default: module.EvidenceReplayLab })));
 import { formatObservedNumber, isObservedField } from './utils/dataQuality';
 import { detectorStatusFromRisk, displayableRisk } from './utils/detectorStatus';
-import { InvestigateView } from './components/investigation/InvestigateView';
-import { ThreatsCenter } from './components/threats/ThreatsCenter';
-import { WatchlistManager } from './components/watchlist/WatchlistManager';
-import { SourceHealthCenter } from './components/sources/SourceHealthCenter';
-import { ModelCenter } from './components/models/ModelCenter';
+const InvestigateView = lazy(() => import('./components/investigation/InvestigateView').then(m => ({ default: m.InvestigateView })));
+const ThreatsCenter = lazy(() => import('./components/threats/ThreatsCenter').then(m => ({ default: m.ThreatsCenter })));
+const WatchlistManager = lazy(() => import('./components/watchlist/WatchlistManager').then(m => ({ default: m.WatchlistManager })));
+const SourceHealthCenter = lazy(() => import('./components/sources/SourceHealthCenter').then(m => ({ default: m.SourceHealthCenter })));
+const ModelCenter = lazy(() => import('./components/models/ModelCenter').then(m => ({ default: m.ModelCenter })));
 import { LoginPage } from './components/auth/LoginPage';
 
 // Use a deployment-provided token when an Ion asset requires it; never embed account credentials in the client bundle.
@@ -1149,7 +1149,7 @@ export default function App() {
               const opInfo = getAirlineInfo(rawCallsign, a.icao24);
               return {
                 id: String(a.id),
-                timestamp: new Date(a.detected_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                timestamp: a.detected_at,
                 detected_at: a.detected_at,
                 callsign: rawCallsign.toUpperCase(),
                 icao24: a.icao24,
@@ -1158,6 +1158,8 @@ export default function App() {
                 severity: a.combined_risk_score >= 0.8 ? 'high' : 'medium',
                 scoreImpact: -Math.round(a.combined_risk_score * 100),
                 acknowledged: a.acknowledged ?? false,
+                status: a.status ?? undefined,
+                combined_risk_score: a.combined_risk_score,
                 is_synthetic: a.is_synthetic ?? false
               };
             });
@@ -1246,7 +1248,7 @@ export default function App() {
             const opInfo = getAirlineInfo(rawCallsign, a.icao24);
             return {
               id: String(a.id),
-              timestamp: new Date(a.detected_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              timestamp: a.detected_at,
               detected_at: a.detected_at,
               callsign: rawCallsign.toUpperCase(),
               icao24: a.icao24,
@@ -1255,6 +1257,8 @@ export default function App() {
               severity: a.combined_risk_score >= 0.8 ? 'high' : 'medium',
               scoreImpact: -Math.round(a.combined_risk_score * 100),
               acknowledged: a.acknowledged ?? false,
+              status: a.status ?? undefined,
+              combined_risk_score: a.combined_risk_score,
               is_synthetic: a.is_synthetic ?? false
             };
           });
@@ -4369,6 +4373,7 @@ export default function App() {
       {/* ========================================================================= */}
       {currentTier === 'tier3_tools' && (
         <div className="flex-1 flex flex-col min-h-0 h-full relative z-10 p-3 sm:p-4 md:p-6 overflow-hidden">
+          <Suspense fallback={<div role="status" className="p-6 text-slate-300">Opening workspace…</div>}>
           {/* Tool 0: Dedicated Investigation View */}
           {tier3Tab === 'investigate' && (
             <div className="flex-1 overflow-y-auto min-h-0 h-full">
@@ -4897,6 +4902,7 @@ export default function App() {
             </div>
           )}
 
+          </Suspense>
         </div>
       )}
 

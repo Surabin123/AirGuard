@@ -53,8 +53,8 @@ export const fetchAircraft = async (limit?: number): Promise<Flight[]> => {
   return res.json();
 };
 
-export const fetchAircraftDetail = async (icao24: string): Promise<AircraftDetailResponse> => {
-  const res = await fetchWithAuth(`${API_BASE}/api/v1/aircraft/${icao24}/detail`);
+export const fetchAircraftDetail = async (icao24: string, enrich = false): Promise<AircraftDetailResponse> => {
+  const res = await fetchWithAuth(`${API_BASE}/api/v1/aircraft/${encodeURIComponent(icao24)}/detail?enrich=${enrich}`);
   if (!res.ok) throw new Error(`Failed to fetch detail for ${icao24}: ${res.statusText}`);
   return res.json();
 };

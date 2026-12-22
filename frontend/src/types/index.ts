@@ -56,6 +56,7 @@ export interface AlertApiResponse {
   reason_text: string;
   combined_risk_score: number;
   acknowledged?: boolean;
+  status?: AlertLog['status'] | null;
   is_synthetic?: boolean;
 }
 

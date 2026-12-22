@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { AircraftDetailResponse, Flight, WatchlistItem } from '../../types';
 import { fetchAircraftDetail, fetchWatchlist } from '../../services/api';
 import { AircraftTrustCenter } from './AircraftTrustCenter';
@@ -30,6 +30,13 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
   const [detail, setDetail] = useState<AircraftDetailResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [enrichFor, setEnrichFor] = useState<string | null>(null);
+  const matchingFlights = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return availableFlights.filter(f => !query || f.id.toLowerCase().includes(query) ||
+      f.callsign?.toLowerCase().includes(query)).slice(0, 100);
+  }, [availableFlights, search]);
 
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'EVIDENCE' | 'NARRATIVE' | 'DELTA' | 'CORRELATION' | 'NOTES' | 'REPORT' | 'INTEGRITY'>('OVERVIEW');
   const [showComparison, setShowComparison] = useState<boolean>(false);
@@ -44,8 +51,9 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
     let isMounted = true;
     setLoading(true);
     setError(null);
+    setDetail(null);
 
-    fetchAircraftDetail(activeIcao)
+    fetchAircraftDetail(activeIcao, enrichFor === activeIcao)
       .then((data) => {
         if (isMounted) {
           setDetail(data);
@@ -62,7 +70,7 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [activeIcao]);
+  }, [activeIcao, enrichFor]);
 
   const watchlistItem = watchlistItems.find(
     (w) => activeIcao && w.icao24.toLowerCase() === activeIcao.toLowerCase()
@@ -75,19 +83,31 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
         {/* Airframe Dropdown */}
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-bold font-mono text-cyan-400 uppercase tracking-wider">
-            Target Airframe:
+            Aircraft
           </span>
+          <input
+            aria-label="Search aircraft by flight or address"
+            placeholder="Search flight or aircraft ID"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="h-9 bg-[#060913] border border-slate-700 rounded-lg px-3 text-sm"
+          />
           <select
+            aria-label="Select aircraft to investigate"
             value={activeIcao || ''}
-            onChange={(e) => onSelectIcao(e.target.value)}
+            onChange={(e) => { setEnrichFor(null); onSelectIcao(e.target.value); }}
             className="h-9 bg-[#060913] border border-slate-700 rounded-lg px-3 text-xs sm:text-sm text-slate-100 font-mono font-semibold focus:outline-none focus:border-cyan-500 transition-colors"
           >
-            {availableFlights.map((f) => (
+            {activeIcao && !matchingFlights.some(f => f.id === activeIcao) && (
+              <option value={activeIcao}>{activeIcao.toUpperCase()} (selected)</option>
+            )}
+            {matchingFlights.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.callsign || `AC-${f.id.toUpperCase()}`} ({f.id.toUpperCase()}) — Trust {f.trustScore}%
               </option>
             ))}
           </select>
+          <span className="text-xs text-slate-400">Search to narrow the first 100 matches.</span>
         </div>
 
         {/* Tab Sub-Navigation */}
@@ -144,6 +164,13 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
 
       {detail && activeIcao && (
         <div className="space-y-6">
+          <button
+            onClick={() => setEnrichFor(activeIcao)}
+            disabled={enrichFor === activeIcao}
+            className="px-3 py-1.5 border border-slate-700 rounded-lg text-sm text-cyan-300 disabled:opacity-60"
+          >
+            {enrichFor === activeIcao ? 'Additional details requested' : 'Fetch additional route and aircraft details'}
+          </button>
           {/* Primary Trust Center Anchor */}
           <AircraftTrustCenter
             detail={detail}
