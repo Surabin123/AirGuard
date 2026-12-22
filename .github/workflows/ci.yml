@@ -2,7 +2,7 @@ name: AirGuard CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, codex/ci-smoke-check ]
   pull_request:
     branches: [ main ]
 
