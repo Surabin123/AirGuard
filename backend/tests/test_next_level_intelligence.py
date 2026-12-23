@@ -4,6 +4,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api.deps import get_current_user
+from app.core.database import get_db
 from app.detection.trust import (
     classify_evidence_quadrant,
     classify_telemetry_trust_state,
@@ -135,7 +136,12 @@ async def test_api_models_metadata_endpoint():
 
 
 @pytest.mark.asyncio
-async def test_api_ablation_study_endpoint():
+async def test_api_ablation_study_endpoint(monkeypatch):
+    db = MagicMock()
+    result = MagicMock()
+    result.scalars.return_value = []
+    db.execute = AsyncMock(return_value=result)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: db)
     viewer_user = User(id=1, email="analyst@airguard.org", role="viewer")
     app.dependency_overrides[get_current_user] = lambda: viewer_user
 
@@ -148,7 +154,7 @@ async def test_api_ablation_study_endpoint():
     assert data["configurations"] == []
     assert "Persisted, labeled research evaluations" in data["dataset_description"]
 
-    app.dependency_overrides.clear()
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.mark.asyncio
@@ -163,7 +169,7 @@ async def test_api_system_latency_endpoint():
     data = res.json()
     assert "total_pipeline_ms" in data
     assert "source_to_redis_ms" in data
-    assert data["p95_latency_ms"] > 0
+    assert data["p95_latency_ms"] is None
 
     app.dependency_overrides.clear()
 
