@@ -2188,6 +2188,9 @@ export default function App() {
                 ? `${healthData.source_name === 'adsb.fi' ? 'adsb.fi' : 'OpenSky'} LIVE`
                 : upstreamStatus}
             </span>
+            {healthData.source_name === 'adsb.fi' && (
+              <a href="https://adsb.fi" target="_blank" rel="noopener noreferrer" className="text-[10px] text-sky-300 underline">Data: adsb.fi</a>
+            )}
           </div>
 
           {/* Item 2: Aircraft Count */}
