@@ -176,7 +176,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
         </div>
       </div>
 
-      <DemoThreatsPanel canCreate={canAttachExplanation} onOpenReplay={onOpenReplay} />
+      <DemoThreatsPanel canCreate={canAttachExplanation} />
 
       {/* Filter & Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#060913] border border-slate-800 rounded-xl p-3 shrink-0">

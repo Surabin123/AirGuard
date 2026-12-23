@@ -9,6 +9,21 @@ type RunDetail = SavedRun & {
     modified_assessments: Array<{ alert: boolean; checks: Record<string, Check> }>;
   };
 };
+type DemoReview = { status: 'NEW' | 'INVESTIGATING' | 'RESOLVED' | 'FALSE POSITIVE'; note: string };
+type DemoReport = {
+  title: string;
+  experiment: { id: number; scenario: string; experiment_hash: string };
+  observation_range: { first: string; last: string; count: number };
+  trajectory_comparison: Array<{ index: number; timestamp: string; fields: Record<string, { recorded: unknown; simulated: unknown }> }>;
+  missing_evidence: string[];
+  limitations: string[];
+};
+
+const reviewKey = 'airguard:demo-threat-reviews';
+function loadReviews(): Record<number, DemoReview> {
+  try { return JSON.parse(localStorage.getItem(reviewKey) || '{}') as Record<number, DemoReview>; }
+  catch { return {}; }
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetchWithAuth(`${API_BASE}/api/v1/evidence-replay${path}`, options);
@@ -26,8 +41,11 @@ function finding(run: RunDetail): string {
   return check?.reason || 'The modified trajectory crossed the configured detection threshold.';
 }
 
-export function DemoThreatsPanel({ canCreate, onOpenReplay }: { canCreate: boolean; onOpenReplay?: (id: number) => void }) {
+export function DemoThreatsPanel({ canCreate }: { canCreate: boolean }) {
   const [runs, setRuns] = useState<RunDetail[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [report, setReport] = useState<DemoReport | null>(null);
+  const [reviews, setReviews] = useState<Record<number, DemoReview>>(loadReviews);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -39,6 +57,18 @@ export function DemoThreatsPanel({ canCreate, onOpenReplay }: { canCreate: boole
   }, []);
 
   useEffect(() => { refresh().catch(err => setError(String(err))); }, [refresh]);
+  useEffect(() => {
+    if (selectedId === null) return;
+    setReport(null);
+    request<DemoReport>(`/runs/${selectedId}/report`).then(setReport).catch(err => setError(String(err)));
+  }, [selectedId]);
+
+  const review = (id: number, changes: Partial<DemoReview>) => {
+    const next = { ...reviews, [id]: { status: reviews[id]?.status || 'NEW', note: reviews[id]?.note || '', ...changes } };
+    setReviews(next);
+    try { localStorage.setItem(reviewKey, JSON.stringify(next)); }
+    catch { setError('Browser storage is unavailable; demo review changes will last only this session.'); }
+  };
 
   const create = async () => {
     setBusy(true);
@@ -56,6 +86,7 @@ export function DemoThreatsPanel({ canCreate, onOpenReplay }: { canCreate: boole
       });
       if (run.result.summary.modified_alerts_in_window < 1) throw new Error('Scenario ran but produced no detector alert.');
       await refresh();
+      setSelectedId(run.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the demonstration anomaly.');
     } finally {
@@ -69,9 +100,25 @@ export function DemoThreatsPanel({ canCreate, onOpenReplay }: { canCreate: boole
       {canCreate && <button type="button" disabled={busy} onClick={create} className="rounded bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50">{busy ? 'Running scenario…' : 'Induce demo anomaly'}</button>}
     </div>
     {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
-    {runs.length > 0 && <div className="mt-3 max-h-36 space-y-2 overflow-y-auto">{runs.map(run => <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-900/60 bg-slate-950/70 p-2">
-      <div><span className="font-semibold text-amber-200">SYNDEMO · position jump</span><span className="ml-2 text-xs text-slate-400">{run.result.summary.modified_alerts_in_window} simulated alert · baseline {run.result.summary.original_alerts}</span><p className="text-xs text-slate-300">{finding(run)}</p></div>
-      <button type="button" onClick={() => onOpenReplay?.(run.id)} disabled={!onOpenReplay} className="rounded border border-cyan-700 px-2 py-1 text-xs text-cyan-200 disabled:opacity-50">Open evidence and report</button>
-    </div>)}</div>}
+    {runs.length > 0 && <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(280px,1fr)_2fr]">
+      <div aria-label="Demonstration threat queue" className="max-h-60 space-y-2 overflow-y-auto">{runs.map(run => <button key={run.id} type="button" onClick={() => setSelectedId(run.id)} className={`w-full rounded border p-2 text-left ${selectedId === run.id ? 'border-amber-400 bg-amber-950/20' : 'border-slate-700 bg-slate-950/70'}`}>
+        <span className="font-semibold text-amber-200">SYNDEMO · position jump #{run.id}</span><span className="ml-2 text-xs text-slate-400">{reviews[run.id]?.status || 'NEW'} · {run.result.summary.modified_alerts_in_window} simulated alert</span><p className="text-xs text-slate-300">{finding(run)}</p>
+      </button>)}</div>
+      <div className="max-h-60 overflow-y-auto rounded border border-slate-700 bg-slate-950/70 p-3">
+        {selectedId === null ? <p className="text-slate-400">Select a simulated case to review its evidence and report here.</p> : <>
+          <strong className="text-amber-200">Simulated case #{selectedId} · investigation report</strong>
+          <p className="mt-1 text-xs text-slate-300">{finding(runs.find(run => run.id === selectedId)!)}</p>
+          {report ? <><p className="mt-2 text-xs text-slate-400">{report.observation_range.count} synthetic observations · {report.trajectory_comparison.length} modified points · hash {report.experiment.experiment_hash.slice(0, 12)}…</p>
+            <div className="mt-2 max-h-24 overflow-y-auto text-xs text-slate-300">{report.trajectory_comparison.map(change => <p key={change.index}>Point {change.index + 1}: {Object.entries(change.fields).map(([field, values]) => `${field} ${String(values.recorded)} → ${String(values.simulated)}`).join(' · ')}</p>)}</div>
+            <p className="mt-2 text-xs text-amber-200">Limitations: {report.limitations.join(' ')}</p>
+            <button type="button" onClick={() => { const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `airguard-demo-case-${selectedId}.json`; link.click(); URL.revokeObjectURL(url); }} className="mt-2 text-xs text-cyan-300 underline">Download case report</button>
+          </> : <p className="mt-2 text-xs text-slate-400">Loading case report…</p>}
+          <div className="mt-3 border-t border-slate-700 pt-2"><p className="text-xs text-slate-400">Demo-only review, saved in this browser; not part of the live alert audit log.</p>
+            <div className="mt-2 flex flex-wrap gap-2">{(['NEW', 'INVESTIGATING', 'RESOLVED', 'FALSE POSITIVE'] as const).map(status => <button key={status} type="button" disabled={!canCreate} onClick={() => review(selectedId, { status })} className={`rounded border px-2 py-1 text-xs disabled:opacity-50 ${reviews[selectedId]?.status === status ? 'border-amber-400 text-amber-200' : 'border-slate-600 text-slate-300'}`}>{status}</button>)}</div>
+            <textarea aria-label="Demo case review note" disabled={!canCreate} value={reviews[selectedId]?.note || ''} onChange={event => review(selectedId, { note: event.target.value })} placeholder="Add a demo review note" className="mt-2 w-full rounded border border-slate-700 bg-slate-900 p-2 text-xs disabled:opacity-50" />
+          </div>
+        </>}
+      </div>
+    </div>}
   </section>;
 }
