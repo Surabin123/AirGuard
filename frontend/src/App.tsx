@@ -2252,48 +2252,6 @@ export default function App() {
             <span className="text-[10px]">→</span>
           </button>
 
-          {/* Reduce Motion Setting (Honoring prefers-reduced-motion) */}
-          <button
-            onClick={() => handleToggleReduceMotion(!reduceMotion)}
-            className={`text-xs font-mono font-bold px-2.5 py-1.5 rounded transition-all border flex items-center gap-1.5 ${
-              reduceMotion
-                ? 'bg-amber-950/70 border-amber-500 text-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.25)]'
-                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-            }`}
-            title={reduceMotion ? "Reduce Motion ON: Camera fly-to animations and transitions disabled (honoring prefers-reduced-motion)." : "Reduce Motion OFF: Normal animations enabled. Click to disable animations."}
-          >
-            <span>{reduceMotion ? '⚡' : '🎬'}</span>
-            <span>MOTION: {reduceMotion ? 'REDUCED' : 'NORMAL'}</span>
-          </button>
-
-          {/* Global Sound Layer Toggle in Header (Persisted in localStorage, off by default) */}
-          <button
-            onClick={handleToggleSound}
-            className={`text-xs font-mono font-bold px-2.5 py-1.5 rounded transition-all border flex items-center gap-1.5 ${
-              isSoundEnabled
-                ? 'bg-cyan-950/70 border-cyan-500 text-cyan-300 shadow-[0_0_8px_rgba(6,182,212,0.25)]'
-                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-            }`}
-            title={isSoundEnabled ? "Sound Layer Enabled: Click to mute all audio" : "Sound Layer Muted (Default): Click to enable soft anomaly chimes and ambient flight hum"}
-          >
-            <span>{isSoundEnabled ? '🔊' : '🔇'}</span>
-            <span>SOUND: {isSoundEnabled ? 'ON' : 'MUTED'}</span>
-          </button>
-
-          {/* Detector Risk Overlay Toggle in Header */}
-          <button
-            onClick={() => handleToggleConfidenceOverlay(!showConfidenceOverlay)}
-            className={`text-xs font-mono font-bold px-2.5 py-1.5 rounded transition-all border flex items-center gap-1.5 ${
-              showConfidenceOverlay
-                ? 'bg-sky-950/70 border-sky-500 text-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.25)]'
-                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-            }`}
-            title="Shows only sectors with persisted heuristic detector-risk scores."
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${showConfidenceOverlay ? 'bg-sky-400 animate-pulse' : 'bg-slate-600'}`} />
-            <span>RISK OVERLAY: {showConfidenceOverlay ? 'ON' : 'OFF'}</span>
-          </button>
-
           {/* Additional workspaces */}
           <div className="flex bg-[#04070e] border border-slate-800 rounded p-0.5">
             <button
@@ -2482,6 +2440,21 @@ export default function App() {
           </svg>
           <span>System</span>
         </button>
+        {currentUser?.role === 'admin' && (
+          <button
+            onClick={() => {
+              setCurrentTier('tier3_tools');
+              setTier3Tab('admin');
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              currentTier === 'tier3_tools' && tier3Tab === 'admin'
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
+            }`}
+          >
+            Admin
+          </button>
+        )}
       </nav>
 
       {/* ========================================================================= */}

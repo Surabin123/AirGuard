@@ -2984,8 +2984,12 @@ async def compare_aircraft(
     """Side-by-side comparison of two aircraft to assess aircraft-specific vs airspace-wide factors."""
     # Comparison uses persisted telemetry. Live metadata enrichment can block
     # on third-party services and is irrelevant to the measurements below.
-    detail_a = await get_aircraft_detail(request, icao_a, db, current_user, enrich=False)
-    detail_b = await get_aircraft_detail(request, icao_b, db, current_user, enrich=False)
+    detail_a = await get_aircraft_detail(
+        request, icao_a, db, current_user, enrich=False
+    )
+    detail_b = await get_aircraft_detail(
+        request, icao_b, db, current_user, enrich=False
+    )
 
     st_a = detail_a.live_state
     st_b = detail_b.live_state
