@@ -50,6 +50,12 @@ async def bootstrap_admin(session_factory=async_session_maker) -> None:
                 )
 
 
+async def main() -> None:
+    try:
+        await bootstrap_admin()
+    finally:
+        await engine.dispose()
+
+
 if __name__ == "__main__":
-    asyncio.run(bootstrap_admin())
-    asyncio.run(engine.dispose())
+    asyncio.run(main())

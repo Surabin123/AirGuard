@@ -661,7 +661,7 @@ class OpenSkyIngestionService:
         except Exception as e:
             latency = (time.time() - start_time) * 1000.0  # ms
             print(
-                f"[OPENSKY INGESTION POLL EXCEPTION] Error: {e} ({latency:.1f}ms)",
+                f"[OPENSKY INGESTION POLL EXCEPTION] {type(e).__name__}: {e} ({latency:.1f}ms)",
                 flush=True,
             )
             logger.error(
@@ -669,7 +669,7 @@ class OpenSkyIngestionService:
                     {
                         "event": "POLL_METRICS",
                         "success": False,
-                        "error": str(e),
+                        "error": str(e) or type(e).__name__,
                         "latency_ms": latency,
                         "breaker_state": self.breaker_state,
                     }
