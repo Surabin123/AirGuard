@@ -477,7 +477,9 @@ async def test_get_all_aircraft_history_naive_and_paginated(mock_db):
 
 @pytest.mark.asyncio
 async def test_get_config(mock_db):
-    mock_db.execute.return_value = MagicMock(scalar_one_or_none=MagicMock(return_value=None))
+    mock_db.execute.return_value = MagicMock(
+        scalar_one_or_none=MagicMock(return_value=None)
+    )
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         res = await ac.get("/api/v1/config")
@@ -489,7 +491,9 @@ async def test_get_config(mock_db):
 
 @pytest.mark.asyncio
 async def test_update_config(mock_db):
-    mock_db.execute.return_value = MagicMock(scalar_one_or_none=MagicMock(return_value=None))
+    mock_db.execute.return_value = MagicMock(
+        scalar_one_or_none=MagicMock(return_value=None)
+    )
     payload = {
         "max_implied_speed_kmh": 1300.0,
         "duplicate_icao_dist_km": 60.0,

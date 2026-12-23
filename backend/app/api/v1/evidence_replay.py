@@ -23,7 +23,13 @@ from app.evidence_replay import (
 )
 from app.label_signatures import verify_external_label_signature
 from app.labeled_evaluation import EvaluationRequest, evaluate_labeled_runs
-from app.models import AircraftState, AuditLog, EvidenceReplayReview, EvidenceReplayRun, User
+from app.models import (
+    AircraftState,
+    AuditLog,
+    EvidenceReplayReview,
+    EvidenceReplayRun,
+    User,
+)
 from app.replay_analysis import ComparisonConfig, analyze_recording, compare_run
 
 router = APIRouter(prefix="/evidence-replay", tags=["Evidence Replay Lab"])
@@ -422,12 +428,25 @@ async def get_run_review(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_viewer),
 ):
-    run_result = await db.execute(select(EvidenceReplayRun).where(EvidenceReplayRun.id == run_id, EvidenceReplayRun.source_kind == "synthetic_demo"))
+    run_result = await db.execute(
+        select(EvidenceReplayRun).where(
+            EvidenceReplayRun.id == run_id,
+            EvidenceReplayRun.source_kind == "synthetic_demo",
+        )
+    )
     if run_result.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Synthetic case not found")
-    result = await db.execute(select(EvidenceReplayReview).where(EvidenceReplayReview.run_id == run_id, EvidenceReplayReview.reviewer_id == user.id))
+    result = await db.execute(
+        select(EvidenceReplayReview).where(
+            EvidenceReplayReview.run_id == run_id,
+            EvidenceReplayReview.reviewer_id == user.id,
+        )
+    )
     review = result.scalar_one_or_none()
-    return {"status": review.status if review else "NEW", "note": review.note if review else ""}
+    return {
+        "status": review.status if review else "NEW",
+        "note": review.note if review else "",
+    }
 
 
 @router.put("/runs/{run_id}/review")
@@ -438,14 +457,30 @@ async def update_run_review(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_analyst),
 ):
-    run_result = await db.execute(select(EvidenceReplayRun).where(EvidenceReplayRun.id == run_id, EvidenceReplayRun.source_kind == "synthetic_demo"))
+    run_result = await db.execute(
+        select(EvidenceReplayRun).where(
+            EvidenceReplayRun.id == run_id,
+            EvidenceReplayRun.source_kind == "synthetic_demo",
+        )
+    )
     if run_result.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Synthetic case not found")
-    result = await db.execute(select(EvidenceReplayReview).where(EvidenceReplayReview.run_id == run_id, EvidenceReplayReview.reviewer_id == user.id))
+    result = await db.execute(
+        select(EvidenceReplayReview).where(
+            EvidenceReplayReview.run_id == run_id,
+            EvidenceReplayReview.reviewer_id == user.id,
+        )
+    )
     review = result.scalar_one_or_none()
     now = datetime.now(timezone.utc)
     if review is None:
-        review = EvidenceReplayReview(run_id=run_id, reviewer_id=user.id, status=payload.status, note=payload.note.strip(), updated_at=now)
+        review = EvidenceReplayReview(
+            run_id=run_id,
+            reviewer_id=user.id,
+            status=payload.status,
+            note=payload.note.strip(),
+            updated_at=now,
+        )
         db.add(review)
     else:
         review.status = payload.status
@@ -463,7 +498,11 @@ async def update_run_review(
         )
     )
     await db.commit()
-    return {"status": review.status, "note": review.note, "updated_at": review.updated_at}
+    return {
+        "status": review.status,
+        "note": review.note,
+        "updated_at": review.updated_at,
+    }
 
 
 @router.get("/runs/{run_id}/analysis")

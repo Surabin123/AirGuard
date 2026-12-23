@@ -1,10 +1,10 @@
 import asyncio
-from contextlib import suppress
 import ctypes
 import logging
 import os
 import re
 import sys
+from contextlib import suppress
 
 from app.core.config import settings
 from app.core.database import async_session_maker, engine
@@ -53,10 +53,10 @@ async def main():
     from sqlalchemy import select
 
     from app.core.rule_config import active_rule_config
-    from app.models import SystemRuleConfiguration
     from app.detection.autoencoder import UnsupervisedAutoencoder
     from app.detection.ensemble import TrustScoringEnsemble
     from app.detection.service import DetectionService
+    from app.models import SystemRuleConfiguration
 
     try:
         async with async_session_maker() as config_db:
@@ -65,12 +65,16 @@ async def main():
             )
             row = result.scalar_one_or_none()
             if row is not None:
-                validated = active_rule_config.__class__.model_validate(row.config_values)
+                validated = active_rule_config.__class__.model_validate(
+                    row.config_values
+                )
                 for key, value in validated.model_dump().items():
                     setattr(active_rule_config, key, value)
                 logger.info("Loaded persisted detection thresholds")
     except Exception as exc:
-        logger.warning("Persisted detection thresholds unavailable; using defaults: %s", exc)
+        logger.warning(
+            "Persisted detection thresholds unavailable; using defaults: %s", exc
+        )
 
     logger.info("Initializing ML models for standalone detection worker...")
     ensemble = TrustScoringEnsemble(load_artifact=settings.ENABLE_LIVE_ML)
@@ -92,10 +96,16 @@ async def main():
             await asyncio.sleep(15)
             try:
                 async with async_session_maker() as config_db:
-                    result = await config_db.execute(select(SystemRuleConfiguration).where(SystemRuleConfiguration.id == 1))
+                    result = await config_db.execute(
+                        select(SystemRuleConfiguration).where(
+                            SystemRuleConfiguration.id == 1
+                        )
+                    )
                     row = result.scalar_one_or_none()
                     if row is not None:
-                        validated = active_rule_config.__class__.model_validate(row.config_values)
+                        validated = active_rule_config.__class__.model_validate(
+                            row.config_values
+                        )
                         for key, value in validated.model_dump().items():
                             setattr(active_rule_config, key, value)
             except Exception as exc:

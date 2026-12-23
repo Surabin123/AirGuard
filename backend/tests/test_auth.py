@@ -55,9 +55,21 @@ async def test_viewer_role_boundaries(mock_db):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         res = await ac.post("/api/v1/alerts/1/acknowledge")
-        assign_res = await ac.patch("/api/v1/alerts/1/assignment", json={"assignee_id": 2})
-        zone_res = await ac.post("/api/v1/zones", json={"name": "Bengaluru", "latitude": 12.97, "longitude": 77.59, "radius_km": 50})
-        priority_res = await ac.patch("/api/v1/watchlist/abc123/priority", json={"priority": "HIGH"})
+        assign_res = await ac.patch(
+            "/api/v1/alerts/1/assignment", json={"assignee_id": 2}
+        )
+        zone_res = await ac.post(
+            "/api/v1/zones",
+            json={
+                "name": "Bengaluru",
+                "latitude": 12.97,
+                "longitude": 77.59,
+                "radius_km": 50,
+            },
+        )
+        priority_res = await ac.patch(
+            "/api/v1/watchlist/abc123/priority", json={"priority": "HIGH"}
+        )
 
     assert res.status_code == 403
     assert assign_res.status_code == 403

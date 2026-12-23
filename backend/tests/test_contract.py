@@ -53,7 +53,10 @@ def contract_dependencies(monkeypatch):
         def mock_add(instance):
             # Simulate a database-generated primary key for rows created by a
             # successful endpoint; validation failures never enter this path.
-            if isinstance(instance, (User, SurveillanceZone, SurveillanceZoneEvent)) and instance.id is None:
+            if (
+                isinstance(instance, (User, SurveillanceZone, SurveillanceZoneEvent))
+                and instance.id is None
+            ):
                 instance.id = 1
 
         mock_session.add = mock_add

@@ -52,7 +52,7 @@ export function AreaMonitor({ flights, onInvestigate, canManage = false }: Props
     let active = true;
     void fetchSurveillanceZoneEvents(area.zoneId).then(events => { if (active) setActivity(events); }).catch(err => { if (active) setMessage(err instanceof Error ? err.message : 'Could not load zone events.'); });
     return () => { active = false; };
-  }, [area?.zoneId]);
+  }, [area]);
   useEffect(() => {
     if (!area || !mapHost.current) return;
     const map = L.map(mapHost.current, { zoomControl: true, attributionControl: true }).setView([area.latitude, area.longitude], Math.max(4, Math.min(12, Math.round(12 - Math.log2(area.radiusKm / 5)))));
@@ -60,7 +60,7 @@ export function AreaMonitor({ flights, onInvestigate, canManage = false }: Props
     mapRef.current = map;
     overlayRef.current = L.layerGroup().addTo(map);
     return () => { map.remove(); mapRef.current = null; overlayRef.current = null; };
-  }, [area?.id]);
+  }, [area]);
   useEffect(() => {
     if (!area || !mapRef.current || !overlayRef.current) return;
     const map = mapRef.current;
@@ -84,7 +84,7 @@ export function AreaMonitor({ flights, onInvestigate, canManage = false }: Props
         .catch(err => setMessage(err instanceof Error ? err.message : 'Could not save zone events.'));
     }
     previousInside.current[area.id] = current;
-  }, [area?.id, matches, canManage]);
+  }, [area, matches, canManage]);
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const next: MonitorArea = {

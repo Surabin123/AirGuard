@@ -63,12 +63,17 @@ async def lifespan(app: FastAPI):
             )
             row = saved_config.scalar_one_or_none()
             if row is not None:
-                validated = active_rule_config.__class__.model_validate(row.config_values)
+                validated = active_rule_config.__class__.model_validate(
+                    row.config_values
+                )
                 for key, value in validated.model_dump().items():
                     setattr(active_rule_config, key, value)
                 logger.info("Loaded persisted detection thresholds from database")
     except Exception as exc:
-        logger.warning("Persisted detection thresholds unavailable; using validated defaults: %s", exc)
+        logger.warning(
+            "Persisted detection thresholds unavailable; using validated defaults: %s",
+            exc,
+        )
 
     # Instantiate ML models & Detection Service
     import app.api.v1.endpoints as endpoints_mod

@@ -256,12 +256,16 @@ def run_experiment(
             observed.add("vertical_rate")
             quality["observed_fields"] = sorted(observed)
             quality["missing_fields"] = [
-                name for name in quality.get("missing_fields", []) if name != "vertical_rate"
+                name
+                for name in quality.get("missing_fields", [])
+                if name != "vertical_rate"
             ]
         elif config.scenario == "duplicate_icao":
             # This experiment has no synchronized independent report stream.
             # Keep the duplicate detector unavailable instead of fabricating evidence.
-            row.setdefault("data_quality", {})["duplicate_icao_simulation_requested"] = True
+            row.setdefault("data_quality", {})[
+                "duplicate_icao_simulation_requested"
+            ] = True
         elif config.scenario == "replay_segment":
             prior = original[
                 max(0, config.start_index - 2 + ((i - config.start_index) % 2))

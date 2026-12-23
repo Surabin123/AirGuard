@@ -47,7 +47,9 @@ class RuleConfig(BaseModel):
         description="Maximum height above known local ground elevation when on_ground is True",
     )
     max_ground_speed_ms: float = Field(
-        default=77.0, gt=0, description="Maximum velocity allowed when on_ground is True"
+        default=77.0,
+        gt=0,
+        description="Maximum velocity allowed when on_ground is True",
     )
     min_flight_speed_ms: float = Field(
         default=20.0,
