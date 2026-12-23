@@ -15,9 +15,11 @@ const LOCAL_WS_ORIGIN = `${WS_SCHEME}//${HOSTNAME}:${BACKEND_PORT}`;
 // Vite development connects to the separate local API port. Built deployments
 // use same-origin Nginx routes so HTTPS pages never make insecure API requests.
 export const API_BASE = VITE_ENV.VITE_API_URL || (VITE_ENV.DEV ? LOCAL_API_ORIGIN : PAGE_ORIGIN);
-export const WS_BASE = VITE_ENV.VITE_WS_URL || (VITE_ENV.DEV
-  ? LOCAL_WS_ORIGIN
-  : `${WS_SCHEME}//${typeof window !== 'undefined' ? window.location.host : `${HOSTNAME}:${BACKEND_PORT}`}`);
+export const WS_BASE = VITE_ENV.VITE_WS_URL || (VITE_ENV.VITE_API_URL
+  ? VITE_ENV.VITE_API_URL.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')
+  : VITE_ENV.DEV
+    ? LOCAL_WS_ORIGIN
+    : `${WS_SCHEME}//${typeof window !== 'undefined' ? window.location.host : `${HOSTNAME}:${BACKEND_PORT}`}`);
 
 export const getAuthToken = (): string | null => {
   if (typeof window === 'undefined') return null;

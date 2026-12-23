@@ -84,7 +84,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.limiter import limiter
 from app.core.security import create_access_token, get_password_hash, verify_password
-from app.detection.autoencoder import combine_scores
+from app.detection.autoencoder_core import combine_scores
 from app.detection.rules import (
     check_altitude_velocity_mismatch,
     check_impossible_climb_rate,

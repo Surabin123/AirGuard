@@ -10,8 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.rule_config import active_rule_config
-from app.detection.autoencoder import (
-    UnsupervisedAutoencoder,
+from app.detection.autoencoder_core import (
     check_trilateration_plausibility,
     combine_scores,
     compute_evidence_confidence,
@@ -39,7 +38,7 @@ class DetectionService:
         queue: Any = None,
         db_session_maker: Any = None,
         ensemble_model: TrustScoringEnsemble = None,
-        autoencoder_model: UnsupervisedAutoencoder = None,
+        autoencoder_model: Any = None,
         rule_config: RuleConfig = active_rule_config,
     ):
         self.queue = queue

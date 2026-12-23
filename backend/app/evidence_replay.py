@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.detection.autoencoder import combine_scores
+from app.detection.autoencoder_core import combine_scores
 from app.detection.rules import (
     RuleConfig,
     check_altitude_velocity_mismatch,

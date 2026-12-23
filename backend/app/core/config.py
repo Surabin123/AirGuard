@@ -1,6 +1,6 @@
 import os
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 env_mode = os.getenv("ENV", "dev").lower()
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REDIS_URL: str = "redis://127.0.0.1:6379/0"
+    FRONTEND_ORIGIN: str = ""
     JAEGER_HOST: str = "127.0.0.1"
 
     # OpenSky REST API uses OAuth2 client credentials (never HTTP Basic auth).
@@ -63,8 +64,21 @@ class Settings(BaseSettings):
     # Logging
     LOG_LEVEL: str = "INFO"
 
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def use_async_postgres_driver(cls, value: str) -> str:
+        if value.startswith("postgres://"):
+            return "postgresql+asyncpg://" + value[len("postgres://") :]
+        if value.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + value[len("postgresql://") :]
+        return value
+
     @model_validator(mode="after")
     def validate_prod_secrets(self) -> "Settings":
+        if self.FRONTEND_ORIGIN:
+            origin = self.FRONTEND_ORIGIN.rstrip("/")
+            if origin not in self.ALLOWED_ORIGINS:
+                self.ALLOWED_ORIGINS.append(origin)
         if self.ENV == "prod":
             if "localhost" in self.DATABASE_URL or "127.0.0.1" in self.DATABASE_URL:
                 raise ValueError(

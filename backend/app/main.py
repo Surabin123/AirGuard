@@ -53,13 +53,16 @@ async def lifespan(app: FastAPI):
     """LIFESPAN: Initializes services, sets up Redis PubSub socket synchronization, and starts ingestion."""
     # Instantiate ML models & Detection Service
     import app.api.v1.endpoints as endpoints_mod
-    from app.detection.autoencoder import UnsupervisedAutoencoder
     from app.detection.ensemble import TrustScoringEnsemble
     from app.detection.service import DetectionService
 
     logger.info("Initializing ML models for in-process detection engine...")
     ensemble = TrustScoringEnsemble(load_artifact=settings.ENABLE_LIVE_ML)
-    autoencoder = UnsupervisedAutoencoder()
+    autoencoder = None
+    if settings.ENABLE_LIVE_ML:
+        from app.detection.autoencoder import UnsupervisedAutoencoder
+
+        autoencoder = UnsupervisedAutoencoder()
     detection_service = DetectionService(
         db_session_maker=async_session_maker,
         ensemble_model=ensemble,
