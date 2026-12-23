@@ -12,7 +12,7 @@
     "test:motion": "node ../scripts/test_motion_interpolation.js",
     "test:alert-explanation": "node --test tests/alert_explanation_view.test.mjs",
     "test:replay": "node --test tests/evidence_replay_lab.test.mjs",
-    "test": "node --test --test-concurrency=1 tests/alert_explanation_view.test.mjs tests/evidence_replay_lab.test.mjs tests/investigation_report.test.mjs tests/integrity_view.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/alert_explanation_view.test.mjs tests/evidence_replay_lab.test.mjs tests/investigation_report.test.mjs tests/integrity_view.test.mjs tests/area_monitor.test.mjs"
   },
   "dependencies": {
     "@types/leaflet": "^1.9.22",

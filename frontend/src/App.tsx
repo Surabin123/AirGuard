@@ -27,6 +27,8 @@ import { detectorStatusFromRisk, displayableRisk } from './utils/detectorStatus'
 const InvestigateView = lazy(() => import('./components/investigation/InvestigateView').then(m => ({ default: m.InvestigateView })));
 const ThreatsCenter = lazy(() => import('./components/threats/ThreatsCenter').then(m => ({ default: m.ThreatsCenter })));
 const WatchlistManager = lazy(() => import('./components/watchlist/WatchlistManager').then(m => ({ default: m.WatchlistManager })));
+const AreaMonitor = lazy(() => import('./components/airspace/AreaMonitor').then(m => ({ default: m.AreaMonitor })));
+const FlightExplorer = lazy(() => import('./components/airspace/FlightExplorer').then(m => ({ default: m.FlightExplorer })));
 const SourceHealthCenter = lazy(() => import('./components/sources/SourceHealthCenter').then(m => ({ default: m.SourceHealthCenter })));
 const ModelCenter = lazy(() => import('./components/models/ModelCenter').then(m => ({ default: m.ModelCenter })));
 import { LoginPage } from './components/auth/LoginPage';
@@ -470,7 +472,7 @@ export default function App() {
 
   // Single application-shell navigation state.
   const [currentTier, setCurrentTier] = useState<'tier1_overview' | 'tier2_radar' | 'tier3_tools'>('tier1_overview');
-  const [tier3Tab, setTier3Tab] = useState<'admin' | 'playback' | 'config' | 'analytics' | 'about' | 'alerts' | 'details' | 'investigate' | 'threats' | 'watchlist' | 'sources' | 'models'>('threats');
+  const [tier3Tab, setTier3Tab] = useState<'admin' | 'playback' | 'config' | 'analytics' | 'about' | 'alerts' | 'details' | 'investigate' | 'threats' | 'watchlist' | 'sources' | 'models' | 'areas' | 'explorer'>('threats');
   const [playbackTool, setPlaybackTool] = useState<'history' | 'lab'>('history');
   const [linkedReplayRunId, setLinkedReplayRunId] = useState<number | null>(null);
   const [aircraftSearch, setAircraftSearch] = useState('');
@@ -2399,6 +2401,15 @@ export default function App() {
         </button>
 
         <span className="mx-1 h-5 border-l border-slate-800" />
+
+        <button
+          onClick={() => { setCurrentTier('tier3_tools'); setTier3Tab('areas'); }}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'areas' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
+        >Area monitor</button>
+        <button
+          onClick={() => { setCurrentTier('tier3_tools'); setTier3Tab('explorer'); }}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'explorer' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
+        >Flight explorer</button>
 
         <button
           onClick={() => {
@@ -4407,6 +4418,13 @@ export default function App() {
           )}
 
           {/* Tool 0.6: Watchlist Manager */}
+          {tier3Tab === 'explorer' && <div className="flex-1 overflow-y-auto min-h-0 h-full"><FlightExplorer /></div>}
+          {tier3Tab === 'areas' && (
+            <div className="flex-1 overflow-y-auto min-h-0 h-full">
+              <AreaMonitor key={currentUser?.id ?? 'guest'} userId={currentUser?.id ?? 'guest'} flights={flights}
+                onInvestigate={(icao) => { setSelectedFlightId(icao); setTier3Tab('investigate'); }} />
+            </div>
+          )}
           {tier3Tab === 'watchlist' && (
             <div className="flex-1 overflow-y-auto min-h-0 h-full">
               <WatchlistManager
