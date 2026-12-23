@@ -4,6 +4,7 @@ import { updateAlertStatus } from '../../services/api';
 import { AlertExplanationPanel } from './AlertExplanationPanel';
 import { InvestigationReportPanel } from '../investigation/InvestigationReportPanel';
 import { explainAlertReason, formatAlertTime } from '../../utils/alertPresentation';
+import { DemoThreatsPanel } from './DemoThreatsPanel';
 
 interface ThreatsCenterProps {
   alerts: AlertLog[];
@@ -121,7 +122,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
               Airspace Threat & Anomaly Operations
             </h2>
             <span className="px-3 py-0.5 rounded-full bg-rose-950/60 border border-rose-700/70 text-rose-300 text-xs font-mono font-bold">
-              {alerts.length} loaded alerts
+              {alerts.length} live alerts
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
@@ -133,6 +134,8 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
           {onExportCsv && (
             <button
               onClick={onExportCsv}
+              disabled={alerts.length === 0}
+              title={alerts.length === 0 ? 'No live alerts to export' : 'Export live alerts'}
               className="bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-200 font-bold text-xs py-1.5 px-3 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <span>📊 EXPORT CSV</span>
@@ -141,6 +144,8 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
           {onExportPdf && (
             <button
               onClick={onExportPdf}
+              disabled={alerts.length === 0}
+              title={alerts.length === 0 ? 'No live alerts for an incident report' : 'Export session report'}
               className="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs py-1.5 px-3 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <span>📄 SESSION PDF</span>
@@ -170,6 +175,8 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
           </div>
         </div>
       </div>
+
+      <DemoThreatsPanel canCreate={canAttachExplanation} onOpenReplay={onOpenReplay} />
 
       {/* Filter & Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#060913] border border-slate-800 rounded-xl p-3 shrink-0">
