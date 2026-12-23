@@ -473,7 +473,11 @@ async def get_aircraft(
         det_svc = active_detection_service
         redis_scores: dict[str, Any] = {}
         try:
-            raw_scores = await redis_client.hgetall("airguard:latest_scores") if det_svc is None else None
+            raw_scores = (
+                await redis_client.hgetall("airguard:latest_scores")
+                if det_svc is None
+                else None
+            )
             if raw_scores:
                 redis_scores = {
                     k: json.loads(v) if isinstance(v, str) else v

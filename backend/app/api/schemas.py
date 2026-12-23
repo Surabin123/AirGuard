@@ -205,7 +205,9 @@ class AlertResponse(BaseModel):
         ...,
         description="Whether this alert has been reviewed and acknowledged by an operator.",
     )
-    status: str | None = Field(default=None, description="Current review status when available.")
+    status: str | None = Field(
+        default=None, description="Current review status when available."
+    )
 
     model_config = {"from_attributes": True, "extra": "ignore"}
 
