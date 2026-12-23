@@ -4,11 +4,11 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_analyst, require_viewer
@@ -23,7 +23,7 @@ from app.evidence_replay import (
 )
 from app.label_signatures import verify_external_label_signature
 from app.labeled_evaluation import EvaluationRequest, evaluate_labeled_runs
-from app.models import AircraftState, EvidenceReplayRun, User
+from app.models import AircraftState, AuditLog, EvidenceReplayReview, EvidenceReplayRun, User
 from app.replay_analysis import ComparisonConfig, analyze_recording, compare_run
 
 router = APIRouter(prefix="/evidence-replay", tags=["Evidence Replay Lab"])
@@ -48,6 +48,11 @@ class RunRequest(BaseModel):
     icao24: str = Field(pattern=r"^[0-9a-fA-F]{6}$")
     config: ExperimentConfig
     recording: RecordingPack | None = None
+
+
+class ReviewRequest(BaseModel):
+    status: Literal["NEW", "INVESTIGATING", "RESOLVED", "FALSE POSITIVE"] = "NEW"
+    note: str = Field(default="", max_length=5000)
 
 
 def _signature(icao24: str, provenance: str, observations: list[dict[str, Any]]) -> str:
@@ -283,6 +288,16 @@ async def create_run(
         created_at=datetime.now(timezone.utc),
     )
     db.add(record)
+    if source_kind == "synthetic_demo":
+        db.add(
+            AuditLog(
+                user_id=user.id,
+                action="run_synthetic_detection",
+                target_type="evidence_replay_run",
+                target_id=str(record.id),
+                timestamp=datetime.now(timezone.utc),
+            )
+        )
     await db.commit()
     await db.refresh(record)
     return {
@@ -399,6 +414,56 @@ async def get_run(
         "configuration": row.configuration,
         "result": row.result,
     }
+
+
+@router.get("/runs/{run_id}/review")
+async def get_run_review(
+    run_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_viewer),
+):
+    run_result = await db.execute(select(EvidenceReplayRun).where(EvidenceReplayRun.id == run_id, EvidenceReplayRun.source_kind == "synthetic_demo"))
+    if run_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Synthetic case not found")
+    result = await db.execute(select(EvidenceReplayReview).where(EvidenceReplayReview.run_id == run_id, EvidenceReplayReview.reviewer_id == user.id))
+    review = result.scalar_one_or_none()
+    return {"status": review.status if review else "NEW", "note": review.note if review else ""}
+
+
+@router.put("/runs/{run_id}/review")
+async def update_run_review(
+    request: Request,
+    run_id: int,
+    payload: ReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_analyst),
+):
+    run_result = await db.execute(select(EvidenceReplayRun).where(EvidenceReplayRun.id == run_id, EvidenceReplayRun.source_kind == "synthetic_demo"))
+    if run_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Synthetic case not found")
+    result = await db.execute(select(EvidenceReplayReview).where(EvidenceReplayReview.run_id == run_id, EvidenceReplayReview.reviewer_id == user.id))
+    review = result.scalar_one_or_none()
+    now = datetime.now(timezone.utc)
+    if review is None:
+        review = EvidenceReplayReview(run_id=run_id, reviewer_id=user.id, status=payload.status, note=payload.note.strip(), updated_at=now)
+        db.add(review)
+    else:
+        review.status = payload.status
+        review.note = payload.note.strip()
+        review.updated_at = now
+    await db.flush()
+    await db.execute(
+        insert(AuditLog).values(
+            user_id=user.id,
+            action="update_synthetic_case_review",
+            target_type="evidence_replay_run",
+            target_id=str(run_id),
+            ip_address=request.client.host if request.client else None,
+            timestamp=now,
+        )
+    )
+    await db.commit()
+    return {"status": review.status, "note": review.note, "updated_at": review.updated_at}
 
 
 @router.get("/runs/{run_id}/analysis")

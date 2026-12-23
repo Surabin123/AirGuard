@@ -76,7 +76,7 @@ export const ModelCenter: React.FC = () => {
                       <span className="px-2 py-0.5 rounded bg-sky-950/60 border border-sky-800/60 text-sky-400 text-[10px] font-bold font-mono">
                         TIER {m.tier}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-500">{m.version}</span>
+                      <span className={`text-[11px] font-mono ${m.status === 'unavailable' ? 'text-rose-400' : 'text-slate-400'}`}>{m.version} · {m.status || 'configured'}</span>
                     </div>
 
                     <div className="text-sm font-bold text-white font-sans">
@@ -125,6 +125,7 @@ export const ModelCenter: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 bg-slate-950/40 font-mono">
+                  {ablationData.configurations.length === 0 && <tr><td colSpan={6} className="p-5 text-center text-slate-400 font-sans">No persisted labeled evaluation runs are available. Live and synthetic detections are not treated as ground truth.</td></tr>}
                   {ablationData.configurations.map((cfg, idx) => (
                     <tr
                       key={idx}
@@ -148,7 +149,7 @@ export const ModelCenter: React.FC = () => {
                         {cfg.false_positive_rate.toFixed(3)}
                       </td>
                       <td className="py-3 px-4 text-slate-300">
-                        {cfg.latency_p95_ms.toFixed(1)} ms
+                        {cfg.latency_p95_ms == null ? 'N/A' : `${cfg.latency_p95_ms.toFixed(1)} ms`}
                       </td>
                     </tr>
                   ))}
@@ -171,28 +172,28 @@ export const ModelCenter: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
                 <span className="text-[11px] font-mono uppercase text-slate-400 block">Ingestion → Redis</span>
                 <span className="text-lg font-bold font-mono text-cyan-300 mt-1 block">
-                  {latencyData.source_to_redis_ms.toFixed(1)} ms
+                  {latencyData.source_to_redis_ms == null ? 'N/A' : `${latencyData.source_to_redis_ms.toFixed(1)} ms`}
                 </span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
                 <span className="text-[11px] font-mono uppercase text-slate-400 block">Worker Processing</span>
                 <span className="text-lg font-bold font-mono text-sky-300 mt-1 block">
-                  {latencyData.worker_processing_ms.toFixed(1)} ms
+                  {latencyData.worker_processing_ms == null ? 'N/A' : `${latencyData.worker_processing_ms.toFixed(1)} ms`}
                 </span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
                 <span className="text-[11px] font-mono uppercase text-slate-400 block">DB Persistence</span>
                 <span className="text-lg font-bold font-mono text-purple-300 mt-1 block">
-                  {latencyData.db_persistence_ms.toFixed(1)} ms
+                  {latencyData.db_persistence_ms == null ? 'N/A' : `${latencyData.db_persistence_ms.toFixed(1)} ms`}
                 </span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-900/70 border border-emerald-900/40">
                 <span className="text-[11px] font-mono uppercase text-emerald-400 block">Total Pipeline P95</span>
                 <span className="text-lg font-bold font-mono text-emerald-300 mt-1 block">
-                  {latencyData.p95_latency_ms.toFixed(1)} ms
+                  {latencyData.p95_latency_ms == null ? 'N/A' : `${latencyData.p95_latency_ms.toFixed(1)} ms`}
                 </span>
               </div>
             </div>

@@ -36,7 +36,7 @@ export const AircraftTrustCenter: React.FC<AircraftTrustCenterProps> = ({
     ? (trustScore >= 80 ? 'HIGH_TRUST' : trustScore >= 60 ? 'WATCH' : trustScore >= 40 ? 'SUSPICIOUS' : 'HIGH_RISK')
     : 'INSUFFICIENT_EVIDENCE');
 
-  const evidenceConf = trust_status?.evidence_confidence ?? 0.85;
+  const evidenceConf = trust_status?.evidence_confidence ?? 0;
   const coverageLabel = evidenceConf >= 0.8
     ? 'GOOD EVIDENCE'
     : evidenceConf >= 0.6

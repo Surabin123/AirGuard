@@ -236,7 +236,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               AirGuard<span className="text-cyan-400">.</span>
             </h1>
             <p className="text-sm sm:text-base text-slate-400 font-normal leading-relaxed max-w-xl">
-              Next-generation explainable airspace surveillance. Real-time telemetry trust evaluation, multi-tier anomaly detection, and forensic threat investigation.
+              ADS-B airspace monitoring with telemetry anomaly detection and evidence-led investigation. Aircraft identity cannot be independently verified from a single feed.
             </p>
           </div>
 

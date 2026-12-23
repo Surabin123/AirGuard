@@ -58,6 +58,7 @@ export interface AlertApiResponse {
   acknowledged?: boolean;
   status?: AlertLog['status'] | null;
   is_synthetic?: boolean;
+  assigned_to_id?: number | null;
 }
 
 export interface AlertExplanation {
@@ -213,6 +214,7 @@ export interface AlertLog {
   scoreImpact: number;
   acknowledged: boolean;
   status?: 'NEW' | 'ACKNOWLEDGED' | 'INVESTIGATING' | 'RESOLVED' | 'DISMISSED';
+  assigned_to_id?: number | null;
   is_synthetic?: boolean;
   reason?: string;
   reason_text?: string;
@@ -290,6 +292,7 @@ export interface User {
 
 export interface AuditLog {
   id: number;
+  outcome?: 'SUCCESS' | 'FAILURE';
   user_id: number | null;
   action: string;
   target_type: string;
@@ -357,13 +360,19 @@ export interface WatchlistItem {
   user_id: number;
   icao24: string;
   callsign?: string | null;
-  priority: 'ROUTINE' | 'ELEVATED' | 'HIGH' | 'CRITICAL';
+  priority: 'LOW' | 'MEDIUM' | 'HIGH';
   notes?: string | null;
   created_at: string;
   current_trust_score?: number | null;
   current_risk_score?: number | null;
   staleness_status: 'LIVE' | 'STALE' | 'LOST';
   last_event?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  altitude_m?: number | null;
+  velocity_ms?: number | null;
+  heading_deg?: number | null;
+  last_seen_at?: string | null;
 }
 
 export interface AnalystNote {
@@ -519,6 +528,7 @@ export interface ModelLayerInfo {
   version: string;
   tier: number;
   type: string;
+  status?: string;
   metrics: Record<string, unknown>;
   description: string;
 }
@@ -535,7 +545,7 @@ export interface AblationConfiguration {
   recall: number;
   f1: number;
   false_positive_rate: number;
-  latency_p95_ms: number;
+  latency_p95_ms: number | null;
   notes: string;
 }
 
@@ -546,14 +556,14 @@ export interface AblationStudy {
 }
 
 export interface PipelineLatency {
-  source_to_redis_ms: number;
-  redis_to_worker_ms: number;
-  worker_processing_ms: number;
-  db_persistence_ms: number;
-  websocket_delivery_ms: number;
-  total_pipeline_ms: number;
-  p50_latency_ms: number;
-  p95_latency_ms: number;
-  p99_latency_ms: number;
+  source_to_redis_ms: number | null;
+  redis_to_worker_ms: number | null;
+  worker_processing_ms: number | null;
+  db_persistence_ms: number | null;
+  websocket_delivery_ms: number | null;
+  total_pipeline_ms: number | null;
+  p50_latency_ms: number | null;
+  p95_latency_ms: number | null;
+  p99_latency_ms: number | null;
 }
 

@@ -62,6 +62,7 @@ from app.api.schemas import (
     AlertResponse,
     AlertStatusUpdate,
     AnalystNoteCreate,
+    AnalystNoteUpdate,
     AnalystNoteResponse,
     AuditLogResponse,
     CorrelatedAircraftItem,
@@ -74,10 +75,16 @@ from app.api.schemas import (
     PipelineLatencyResponse,
     SourceHealthDetailResponse,
     SystemHealthResponse,
+    SurveillanceZoneCreate,
+    SurveillanceZoneEventCreate,
+    SurveillanceZoneEventResponse,
+    SurveillanceZoneResponse,
     TokenResponse,
     UserRegister,
+    UserRoleUpdate,
     UserResponse,
     WatchlistItemCreate,
+    WatchlistPriorityUpdate,
     WatchlistItemResponse,
 )
 from app.core.config import settings
@@ -111,6 +118,10 @@ from app.models import (
     ModelRun,
     User,
     WatchlistItem,
+    SurveillanceZone,
+    SurveillanceZoneEvent,
+    SystemRuleConfiguration,
+    SystemRuleConfigurationHistory,
 )
 
 router = APIRouter()
@@ -130,11 +141,12 @@ def _invalid_body(field: str, message: str) -> HTTPException:
 
 async def write_audit_log(
     db: AsyncSession,
-    user_id: int,
+    user_id: int | None,
     action: str,
     target_type: str,
     target_id: str | None = None,
     ip_address: str | None = None,
+    outcome: str = "SUCCESS",
 ):
     log = AuditLog(
         user_id=user_id,
@@ -142,6 +154,7 @@ async def write_audit_log(
         target_type=target_type,
         target_id=target_id,
         ip_address=ip_address,
+        outcome=outcome,
         timestamp=datetime.now(timezone.utc),
     )
     db.add(log)
@@ -188,6 +201,7 @@ async def login(
     )
     user = result.scalar_one_or_none()
     if not user or not verify_password(form_data.password, user.hashed_password):
+        await write_audit_log(db, user.id if user else None, "login", "auth", str(user.id) if user else None, request.client.host if request.client else None, "FAILURE")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -205,6 +219,16 @@ async def login(
     return {"access_token": access_token, "token_type": "bearer"}
 
 
+@router.post("/auth/logout")
+async def logout(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_viewer),
+):
+    await write_audit_log(db, current_user.id, "logout", "auth", str(current_user.id), request.client.host if request.client else None)
+    return {"status": "logged_out"}
+
+
 @router.get("/auth/me", response_model=UserResponse)
 async def get_me(current_user: User = Depends(get_current_user)):
     return current_user
@@ -218,6 +242,9 @@ async def get_audit_logs(
     request: Request,
     user_id: int | None = Query(default=None),
     action: str | None = Query(default=None),
+    from_at: datetime | None = Query(default=None),
+    to_at: datetime | None = Query(default=None),
+    outcome: str | None = Query(default=None, pattern="^(SUCCESS|FAILURE)$"),
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -227,7 +254,13 @@ async def get_audit_logs(
     if user_id is not None:
         query = query.where(AuditLog.user_id == user_id)
     if action is not None:
-        query = query.where(AuditLog.action == action)
+        query = query.where(AuditLog.action.ilike(f"%{action.strip()}%"))
+    if from_at is not None:
+        query = query.where(AuditLog.timestamp >= from_at)
+    if to_at is not None:
+        query = query.where(AuditLog.timestamp <= to_at)
+    if outcome is not None:
+        query = query.where(AuditLog.outcome == outcome)
 
     result = await db.execute(
         query.order_by(AuditLog.timestamp.desc()).limit(limit).offset(offset)
@@ -274,6 +307,39 @@ async def create_user(
     return user
 
 
+@router.patch("/admin/users/{id}/role", response_model=UserResponse)
+async def update_user_role(
+    request: Request,
+    id: int,
+    payload: UserRoleUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    result = await db.execute(select(User).where(User.id == id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    previous_role = user.role
+    user.role = payload.role
+    await db.flush()
+    await write_audit_log(
+        db=db,
+        user_id=current_user.id,
+        action="role_change",
+        target_type="user",
+        target_id=str(id),
+        ip_address=request.client.host if request.client else None,
+    )
+    try:
+        from app.core.redis import redis_client
+
+        await redis_client.delete(f"cache:user:{id}")
+    except Exception:
+        logger.warning("Could not clear cached role for user %s", id)
+    logger.info("Admin %s changed user %s role %s -> %s", current_user.id, id, previous_role, user.role)
+    return user
+
+
 @router.delete("/admin/users/{id}")
 async def delete_user(
     id: int,
@@ -290,8 +356,19 @@ async def delete_user(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    # Preserve audit history while the account is revoked.
+    await db.execute(
+        AuditLog.__table__.update()
+        .where(AuditLog.user_id == user.id)
+        .values(user_id=None)
+    )
+
     await db.delete(user)
     await db.commit()
+    try:
+        await redis_client.delete(f"cache:user:{id}")
+    except Exception:
+        logger.warning("Could not clear revoked user cache for %s", id)
 
     await write_audit_log(
         db=db,
@@ -822,7 +899,11 @@ async def get_aircraft_history(
     """Retrieve historical reports for a specific aircraft address (ICAO 24-bit)."""
     result = await db.execute(
         select(AircraftState)
-        .where(AircraftState.icao24 == icao24.lower())
+        .where(
+            AircraftState.icao24 == icao24.lower(),
+            AircraftState.is_synthetic.is_(False),
+            AircraftState.source != "regional_fallback",
+        )
         .order_by(AircraftState.received_at.desc())
         .limit(limit)
         .offset(offset)
@@ -2348,14 +2429,14 @@ from app.core.rule_config import active_rule_config
 
 
 class ConfigUpdatePayload(BaseModel):
-    max_implied_speed_kmh: float
-    duplicate_icao_dist_km: float
-    max_vertical_rate_ms: float
-    max_ground_altitude_m: float
-    max_ground_speed_ms: float
-    min_flight_speed_ms: float
-    min_reliable_nic: int | None = 7
-    min_confidence_jump_km: float | None = 10.0
+    max_implied_speed_kmh: float = Field(gt=0)
+    duplicate_icao_dist_km: float = Field(gt=0)
+    max_vertical_rate_ms: float = Field(gt=0)
+    max_ground_altitude_m: float = Field(ge=0)
+    max_ground_speed_ms: float = Field(gt=0)
+    min_flight_speed_ms: float = Field(ge=0)
+    min_reliable_nic: int | None = Field(default=7, ge=0, le=15)
+    min_confidence_jump_km: float | None = Field(default=10.0, ge=0)
     max_turn_rate_deg_s: float | None = Field(default=None, gt=0, le=180)
     min_turn_step_km: float | None = Field(default=None, ge=0, le=100)
 
@@ -2365,9 +2446,15 @@ class ConfigUpdatePayload(BaseModel):
 @router.get("/config")
 @limiter.limit("30/minute")
 async def get_current_config(
-    request: Request, current_user: User = Depends(require_viewer)
+    request: Request, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_viewer)
 ):
-    """Retrieve the current active thresholds config."""
+    """Retrieve persisted active thresholds."""
+    result = await db.execute(select(SystemRuleConfiguration).where(SystemRuleConfiguration.id == 1))
+    saved = result.scalar_one_or_none()
+    if saved is not None:
+        validated = active_rule_config.__class__.model_validate(saved.config_values)
+        for key, value in validated.model_dump().items():
+            setattr(active_rule_config, key, value)
     return active_rule_config
 
 
@@ -2377,23 +2464,25 @@ async def update_thresholds_config(
     request: Request,
     payload: ConfigUpdatePayload,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_analyst),
+    current_user: User = Depends(require_admin),
 ):
     """Update active telemetry rules check thresholds."""
-    active_rule_config.max_implied_speed_kmh = payload.max_implied_speed_kmh
-    active_rule_config.duplicate_icao_dist_km = payload.duplicate_icao_dist_km
-    active_rule_config.max_vertical_rate_ms = payload.max_vertical_rate_ms
-    active_rule_config.max_ground_altitude_m = payload.max_ground_altitude_m
-    active_rule_config.max_ground_speed_ms = payload.max_ground_speed_ms
-    active_rule_config.min_flight_speed_ms = payload.min_flight_speed_ms
-    if payload.min_reliable_nic is not None:
-        active_rule_config.min_reliable_nic = payload.min_reliable_nic
-    if payload.min_confidence_jump_km is not None:
-        active_rule_config.min_confidence_jump_km = payload.min_confidence_jump_km
-    if payload.max_turn_rate_deg_s is not None:
-        active_rule_config.max_turn_rate_deg_s = payload.max_turn_rate_deg_s
-    if payload.min_turn_step_km is not None:
-        active_rule_config.min_turn_step_km = payload.min_turn_step_km
+    previous = active_rule_config.model_dump()
+    updated = active_rule_config.__class__.model_validate(
+        {**active_rule_config.model_dump(), **payload.model_dump(exclude_none=True)}
+    )
+    values = updated.model_dump()
+    saved_result = await db.execute(select(SystemRuleConfiguration).where(SystemRuleConfiguration.id == 1))
+    saved = saved_result.scalar_one_or_none()
+    now = datetime.now(timezone.utc)
+    if saved is None:
+        saved = SystemRuleConfiguration(id=1, config_values=values, changed_by=current_user.id, updated_at=now)
+        db.add(saved)
+    else:
+        saved.config_values = values
+        saved.changed_by = current_user.id
+        saved.updated_at = now
+    db.add(SystemRuleConfigurationHistory(changed_by=current_user.id, previous_values=previous, new_values=values, changed_at=now))
 
     await write_audit_log(
         db=db,
@@ -2403,7 +2492,16 @@ async def update_thresholds_config(
         target_id=None,
         ip_address=request.client.host if request.client else None,
     )
+    active_rule_config.__dict__.update(values)
     return active_rule_config
+
+
+@router.get("/config/history")
+async def get_config_history(
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_admin)
+):
+    result = await db.execute(select(SystemRuleConfigurationHistory).order_by(SystemRuleConfigurationHistory.changed_at.desc()).limit(100))
+    return result.scalars().all()
 
 
 @router.post("/model-runs/replay", response_model=ModelRunResponse)
@@ -3041,6 +3139,41 @@ async def compare_aircraft(
     )
 
 
+class AlertAssignmentPayload(BaseModel):
+    assignee_id: int | None = None
+
+
+@router.get("/operators/assignable", response_model=list[UserResponse])
+async def list_assignable_operators(
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_analyst)
+):
+    result = await db.execute(select(User).where(User.role.in_(["analyst", "admin"])).order_by(User.email))
+    return result.scalars().all()
+
+
+@router.patch("/alerts/{id}/assignment", response_model=AlertResponse)
+async def assign_alert(
+    request: Request,
+    id: int,
+    payload: AlertAssignmentPayload,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    result = await db.execute(select(Alert).where(Alert.id == id, Alert.is_synthetic.is_(False)))
+    alert = result.scalar_one_or_none()
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Live alert not found")
+    if payload.assignee_id is not None:
+        assignee_result = await db.execute(select(User).where(User.id == payload.assignee_id, User.role.in_(["analyst", "admin"])))
+        if assignee_result.scalar_one_or_none() is None:
+            raise HTTPException(status_code=422, detail="Assignee must be an active analyst or administrator")
+    alert.assigned_to_id = payload.assignee_id
+    await db.flush()
+    await write_audit_log(db, current_user.id, "assign_alert" if payload.assignee_id is not None else "unassign_alert", "alert", str(id), request.client.host if request.client else None)
+    await invalidate_snapshot_cache()
+    return alert
+
+
 @router.patch("/alerts/{id}/status", response_model=AlertResponse)
 @limiter.limit("30/minute")
 async def update_alert_status(
@@ -3116,6 +3249,11 @@ async def get_watchlist(
             AircraftState.id.label("id"),
             AircraftState.icao24.label("icao"),
             AircraftState.received_at.label("received_at"),
+            AircraftState.latitude.label("latitude"),
+            AircraftState.longitude.label("longitude"),
+            AircraftState.altitude_m.label("altitude_m"),
+            AircraftState.velocity_ms.label("velocity_ms"),
+            AircraftState.heading_deg.label("heading_deg"),
             func.row_number()
             .over(
                 partition_by=AircraftState.icao24,
@@ -3211,6 +3349,12 @@ async def get_watchlist(
                 current_risk_score=risk_val,
                 staleness_status=staleness,
                 last_event=last_evt,
+                latitude=latest_st.latitude if latest_st else None,
+                longitude=latest_st.longitude if latest_st else None,
+                altitude_m=latest_st.altitude_m if latest_st else None,
+                velocity_ms=latest_st.velocity_ms if latest_st else None,
+                heading_deg=latest_st.heading_deg if latest_st else None,
+                last_seen_at=latest_st.received_at if latest_st else None,
             )
         )
 
@@ -3223,7 +3367,7 @@ async def add_to_watchlist(
     request: Request,
     payload: WatchlistItemCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_viewer),
+    current_user: User = Depends(require_analyst),
 ):
     """Add an aircraft to user's monitored priority watchlist."""
     clean_icao = payload.icao24.lower().strip()
@@ -3272,7 +3416,33 @@ async def add_to_watchlist(
         current_risk_score=None,
         staleness_status="LIVE",
         last_event=None,
+        latitude=None,
+        longitude=None,
+        altitude_m=None,
+        velocity_ms=None,
+        heading_deg=None,
+        last_seen_at=None,
     )
+
+
+@router.patch("/watchlist/{icao24}/priority", response_model=WatchlistItemResponse)
+@limiter.limit("20/minute")
+async def update_watchlist_priority(
+    request: Request,
+    icao24: str,
+    payload: WatchlistPriorityUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    clean_icao = icao24.lower().strip()
+    result = await db.execute(select(WatchlistItem).where(WatchlistItem.user_id == current_user.id, func.lower(WatchlistItem.icao24) == clean_icao))
+    item = result.scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Aircraft not found on your watchlist")
+    item.priority = payload.priority
+    await db.flush()
+    await write_audit_log(db, current_user.id, "update_watchlist_priority", "aircraft", clean_icao, request.client.host if request.client else None)
+    return item
 
 
 @router.delete("/watchlist/{icao24}")
@@ -3281,7 +3451,7 @@ async def remove_from_watchlist(
     request: Request,
     icao24: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_viewer),
+    current_user: User = Depends(require_analyst),
 ):
     """Remove an aircraft from user's watchlist."""
     clean_icao = icao24.lower().strip()
@@ -3309,6 +3479,98 @@ async def remove_from_watchlist(
     )
 
     return {"status": "removed", "icao24": clean_icao}
+
+
+@router.get("/zones", response_model=list[SurveillanceZoneResponse])
+async def list_surveillance_zones(
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_viewer)
+):
+    result = await db.execute(select(SurveillanceZone).where(SurveillanceZone.user_id == current_user.id).order_by(SurveillanceZone.created_at))
+    return result.scalars().all()
+
+
+@router.get("/zones/{zone_id}/events", response_model=list[SurveillanceZoneEventResponse])
+async def list_surveillance_zone_events(
+    zone_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_viewer),
+):
+    zone = await db.scalar(select(SurveillanceZone.id).where(SurveillanceZone.id == zone_id, SurveillanceZone.user_id == current_user.id))
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Surveillance zone not found")
+    result = await db.execute(select(SurveillanceZoneEvent).where(SurveillanceZoneEvent.zone_id == zone_id).order_by(SurveillanceZoneEvent.observed_at.desc(), SurveillanceZoneEvent.id.desc()).limit(30))
+    return result.scalars().all()
+
+
+@router.post("/zones/{zone_id}/events", response_model=SurveillanceZoneEventResponse, status_code=201)
+async def create_surveillance_zone_event(
+    request: Request,
+    zone_id: int,
+    payload: SurveillanceZoneEventCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    zone = await db.scalar(select(SurveillanceZone.id).where(SurveillanceZone.id == zone_id, SurveillanceZone.user_id == current_user.id))
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Surveillance zone not found")
+    event = SurveillanceZoneEvent(zone_id=zone_id, icao24=payload.icao24.lower(), kind=payload.kind, observed_at=payload.observed_at)
+    db.add(event)
+    await db.flush()
+    await write_audit_log(db, current_user.id, "observe_zone_transition", "surveillance_zone_event", str(event.id), request.client.host if request.client else None)
+    return event
+
+
+@router.post("/zones", response_model=SurveillanceZoneResponse, status_code=201)
+async def create_surveillance_zone(
+    request: Request,
+    payload: SurveillanceZoneCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    now = datetime.now(timezone.utc)
+    if payload.is_active:
+        await db.execute(SurveillanceZone.__table__.update().where(SurveillanceZone.user_id == current_user.id).values(is_active=False))
+    zone = SurveillanceZone(user_id=current_user.id, name=payload.name.strip(), latitude=payload.latitude, longitude=payload.longitude, radius_km=payload.radius_km, is_active=payload.is_active, created_at=now, updated_at=now)
+    db.add(zone)
+    await db.flush()
+    await write_audit_log(db, current_user.id, "create_zone", "surveillance_zone", str(zone.id), request.client.host if request.client else None)
+    return zone
+
+
+@router.put("/zones/{zone_id}", response_model=SurveillanceZoneResponse)
+async def update_surveillance_zone(
+    request: Request,
+    zone_id: int,
+    payload: SurveillanceZoneCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    result = await db.execute(select(SurveillanceZone).where(SurveillanceZone.id == zone_id, SurveillanceZone.user_id == current_user.id))
+    zone = result.scalar_one_or_none()
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Surveillance zone not found")
+    if payload.is_active:
+        await db.execute(SurveillanceZone.__table__.update().where(SurveillanceZone.user_id == current_user.id).values(is_active=False))
+    zone.name = payload.name.strip(); zone.latitude = payload.latitude; zone.longitude = payload.longitude; zone.radius_km = payload.radius_km; zone.is_active = payload.is_active; zone.updated_at = datetime.now(timezone.utc)
+    await db.flush()
+    await write_audit_log(db, current_user.id, "update_zone", "surveillance_zone", str(zone_id), request.client.host if request.client else None)
+    return zone
+
+
+@router.delete("/zones/{zone_id}")
+async def delete_surveillance_zone(
+    request: Request,
+    zone_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    result = await db.execute(select(SurveillanceZone).where(SurveillanceZone.id == zone_id, SurveillanceZone.user_id == current_user.id))
+    zone = result.scalar_one_or_none()
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Surveillance zone not found")
+    await db.delete(zone); await db.flush()
+    await write_audit_log(db, current_user.id, "delete_zone", "surveillance_zone", str(zone_id), request.client.host if request.client else None)
+    return {"status": "deleted", "id": zone_id}
 
 
 @router.get("/notes", response_model=list[AnalystNoteResponse])
@@ -3363,6 +3625,42 @@ async def create_analyst_note(
     )
 
     return note
+
+
+@router.patch("/notes/{note_id}", response_model=AnalystNoteResponse)
+async def update_analyst_note(
+    request: Request,
+    note_id: int,
+    payload: AnalystNoteUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    result = await db.execute(select(AnalystNote).where(AnalystNote.id == note_id))
+    note = result.scalar_one_or_none()
+    if note is None:
+        raise HTTPException(status_code=404, detail="Analyst note not found")
+    note.content = payload.content.strip()
+    await db.flush()
+    await write_audit_log(db, current_user.id, "update_note", note.target_type, str(note_id), request.client.host if request.client else None)
+    return note
+
+
+@router.delete("/notes/{note_id}")
+async def delete_analyst_note(
+    request: Request,
+    note_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_analyst),
+):
+    result = await db.execute(select(AnalystNote).where(AnalystNote.id == note_id))
+    note = result.scalar_one_or_none()
+    if note is None:
+        raise HTTPException(status_code=404, detail="Analyst note not found")
+    target_type = note.target_type
+    await db.delete(note)
+    await db.flush()
+    await write_audit_log(db, current_user.id, "delete_note", target_type, str(note_id), request.client.host if request.client else None)
+    return {"status": "deleted", "id": note_id}
 
 
 @router.get("/sources/health", response_model=SourceHealthDetailResponse)
@@ -3478,47 +3776,45 @@ async def get_models_metadata(
     """Retrieve active machine learning model architectures, feature vectors, and evaluation benchmarks."""
     from app.detection.ensemble import FEATURE_NAMES
 
+    service = active_detection_service
+    ensemble_loaded = bool(service and service.ensemble and service.ensemble.model is not None)
+    autoencoder_loaded = bool(service and service.autoencoder and service.autoencoder.is_available)
     models_info = [
         {
             "name": "Kinematic Physics Rule Engine",
-            "version": "v2.1.0",
+            "version": "rules-v2",
             "tier": 1,
-            "type": "Deterministic Kinematics",
-            "metrics": {"coverage": "100%", "latency_ms": 0.05},
-            "description": "Bounding envelope checks for climb rate (8,000 ft/min), Mach limits (750 kts), and spatial jumps.",
+            "type": "Deterministic physics rules",
+            "status": "available",
+            "metrics": {},
+            "description": "Rule evaluations run on observations with sufficient required fields.",
         },
         {
-            "name": "Deep Multivariate Autoencoder",
-            "version": "v1.4.0",
+            "name": "PyTorch Autoencoder",
+            "version": "artifact",
             "tier": 2,
-            "type": "PyTorch 5-layer Bottleneck Neural Network",
-            "metrics": {
-                "latent_dimension": 3,
-                "loss": "L2 Reconstruction Loss",
-                "latency_ms": 0.42,
-            },
-            "description": "Unsupervised reconstruction residual analysis over speed variance, heading variance, climb rate, and poll intervals.",
+            "type": "PyTorch reconstruction model",
+            "status": "loaded" if autoencoder_loaded else "unavailable",
+            "metrics": {},
+            "description": "Availability reflects the runtime model instance and loaded artifact.",
         },
         {
-            "name": "Supervised Soft-Voting Ensemble",
-            "version": "v2.0.0",
+            "name": "Supervised Ensemble",
+            "version": "artifact",
             "tier": 3,
-            "type": "VotingClassifier (Random Forest + Gradient Boosting)",
-            "metrics": {
-                "precision": 1.0,
-                "recall": 1.0,
-                "f1_score": 1.0,
-                "latency_ms": 0.85,
-            },
-            "description": "Probabilistic binary spoofing classifier backed by TreeSHAP feature contribution attribution.",
+            "type": "Loaded artifact classifier",
+            "status": "loaded" if ensemble_loaded else "unavailable",
+            "metrics": {},
+            "description": "Availability reflects the runtime classifier instance; evaluation scores are reported separately only when saved.",
         },
         {
-            "name": "Bayesian Temporal Trust Engine",
-            "version": "v1.8.0",
+            "name": "Temporal Trust Scoring",
+            "version": "current",
             "tier": 4,
-            "type": "Exponential Moving Average & Bayesian Trust Convergence",
-            "metrics": {"smoothing_window": 10, "latency_ms": 0.02},
-            "description": "Continuous trust score convergence modeling temporal degradation for stale or erratic observations.",
+            "type": "Evidence-derived trust assessment",
+            "status": "available",
+            "metrics": {},
+            "description": "Trust is derived from available detector evidence and may be unassessed when evidence is insufficient.",
         },
     ]
 
@@ -3533,52 +3829,28 @@ async def get_models_metadata(
 @limiter.limit("30/minute")
 async def get_ablation_study(
     request: Request,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_viewer),
 ):
-    """Retrieve research ablation performance benchmarks across detection configurations."""
+    """Return persisted research evaluations; never synthesize accuracy claims."""
+    saved = await db.execute(select(ModelRun).order_by(ModelRun.run_at.desc()).limit(100))
     configs = [
         {
-            "configuration": "Tier 1: Rules Only",
-            "precision": 0.942,
-            "recall": 0.815,
-            "f1": 0.874,
-            "false_positive_rate": 0.048,
-            "latency_p95_ms": 0.12,
-            "notes": "Captures overt physics violations (Mach overshoot, jump); misses subtle multi-feature kinematic anomalies.",
-        },
-        {
-            "configuration": "Tier 1 + 2: Rules + Autoencoder",
-            "precision": 0.961,
-            "recall": 0.912,
-            "f1": 0.936,
-            "false_positive_rate": 0.032,
-            "latency_p95_ms": 0.58,
-            "notes": "Adds unsupervised detection for novel kinematic drift patterns without requiring labeled spoofing data.",
-        },
-        {
-            "configuration": "Tier 1 + 3: Rules + Supervised Ensemble",
-            "precision": 0.988,
-            "recall": 0.965,
-            "f1": 0.976,
-            "false_positive_rate": 0.011,
-            "latency_p95_ms": 0.92,
-            "notes": "High accuracy on known spoofing signatures; provides direct TreeSHAP feature explainability.",
-        },
-        {
-            "configuration": "Full 4-Tier Pipeline (AirGuard Default)",
-            "precision": 0.994,
-            "recall": 0.982,
-            "f1": 0.988,
-            "false_positive_rate": 0.005,
-            "latency_p95_ms": 1.25,
-            "notes": "Optimal balance: Deterministic safety floor + unsupervised anomaly detection + supervised classification + temporal trust smoothing.",
-        },
+            "configuration": f"{row.model_version} · {row.run_at.isoformat() if row.run_at else 'saved evaluation'}",
+            "precision": row.precision,
+            "recall": row.recall,
+            "f1": row.f1,
+            "false_positive_rate": row.false_positives / max(1, row.false_positives + row.true_negatives),
+            "latency_p95_ms": None,
+            "notes": row.notes,
+        }
+        for row in saved.scalars()
     ]
 
     return AblationStudyResponse(
         configurations=configs,
-        dataset_description="Evaluated on 10,000 synthetic kinematic anomaly scenarios and recorded OpenSky surveillance sessions.",
-        methodology_notes="Tested under strict stratified 5-fold cross-validation with out-of-sample anomaly injection vectors.",
+        dataset_description="Persisted, labeled research evaluations only. No stored evaluation is available when this list is empty.",
+        methodology_notes="These saved metrics are offline research results and do not represent live accuracy. Latency is unavailable unless measured and persisted separately.",
     )
 
 
@@ -3589,23 +3861,19 @@ async def get_pipeline_latency(
     current_user: User = Depends(require_viewer),
 ):
     """Retrieve fine-grained processing latencies across each stage of the ingestion & detection pipeline."""
-    p_poll = float(SYSTEM_STATS.get("poll_latency_ms") or 14.5)
-    r_to_w = 1.8
-    w_proc = 2.4
-    db_pers = 3.1
-    ws_del = 1.2
-    tot = round(p_poll + r_to_w + w_proc + db_pers + ws_del, 2)
+    measured_fetch_ms = SYSTEM_STATS.get("poll_latency_ms")
+    measured_fetch_ms = float(measured_fetch_ms) if measured_fetch_ms is not None else None
 
     return PipelineLatencyResponse(
-        source_to_redis_ms=round(p_poll, 2),
-        redis_to_worker_ms=r_to_w,
-        worker_processing_ms=w_proc,
-        db_persistence_ms=db_pers,
-        websocket_delivery_ms=ws_del,
-        total_pipeline_ms=tot,
-        p50_latency_ms=round(tot * 0.85, 2),
-        p95_latency_ms=round(tot * 1.45, 2),
-        p99_latency_ms=round(tot * 2.10, 2),
+        source_to_redis_ms=round(measured_fetch_ms, 2) if measured_fetch_ms is not None else None,
+        redis_to_worker_ms=None,
+        worker_processing_ms=None,
+        db_persistence_ms=None,
+        websocket_delivery_ms=None,
+        total_pipeline_ms=None,
+        p50_latency_ms=None,
+        p95_latency_ms=None,
+        p99_latency_ms=None,
     )
 
 

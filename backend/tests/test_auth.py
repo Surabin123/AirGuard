@@ -55,8 +55,14 @@ async def test_viewer_role_boundaries(mock_db):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         res = await ac.post("/api/v1/alerts/1/acknowledge")
+        assign_res = await ac.patch("/api/v1/alerts/1/assignment", json={"assignee_id": 2})
+        zone_res = await ac.post("/api/v1/zones", json={"name": "Bengaluru", "latitude": 12.97, "longitude": 77.59, "radius_km": 50})
+        priority_res = await ac.patch("/api/v1/watchlist/abc123/priority", json={"priority": "HIGH"})
 
     assert res.status_code == 403
+    assert assign_res.status_code == 403
+    assert zone_res.status_code == 403
+    assert priority_res.status_code == 403
     app.dependency_overrides.clear()
 
 
@@ -190,7 +196,7 @@ async def test_admin_creates_user_with_audit_log(mock_db):
 
 
 @pytest.mark.asyncio
-async def test_analyst_updates_config_with_audit_log(mock_db):
+async def test_analyst_cannot_update_config(mock_db):
     analyst_user = User(id=2, email="analyst@test.com", role="analyst")
     app.dependency_overrides[get_current_user] = lambda: analyst_user
 
@@ -211,18 +217,6 @@ async def test_analyst_updates_config_with_audit_log(mock_db):
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         res = await ac.post("/api/v1/config", json=payload)
 
-    assert res.status_code == 200
-    data = res.json()
-    assert data["max_implied_speed_kmh"] == 1250.0
-
-    # Verify AuditLog was recorded
-    audit_calls = [
-        call[0][0]
-        for call in mock_db.add.call_args_list
-        if isinstance(call[0][0], AuditLog)
-    ]
-    assert len(audit_calls) > 0
-    assert audit_calls[0].action == "update_config"
-    assert audit_calls[0].user_id == analyst_user.id
+    assert res.status_code == 403
 
     app.dependency_overrides.clear()

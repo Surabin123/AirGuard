@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import type { AlertLog } from '../../types';
-import { updateAlertStatus } from '../../services/api';
+import { API_BASE, fetchWithAuth, updateAlertStatus } from '../../services/api';
 import { AlertExplanationPanel } from './AlertExplanationPanel';
 import { InvestigationReportPanel } from '../investigation/InvestigationReportPanel';
 import { explainAlertReason, formatAlertTime } from '../../utils/alertPresentation';
@@ -36,6 +36,22 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
   const [viewMode, setViewMode] = useState<'OPERATIONS' | 'FULL_TABLE'>('OPERATIONS');
   const [visibleCount, setVisibleCount] = useState(50);
   const [detailPanel, setDetailPanel] = useState<'evidence' | 'report' | null>(null);
+  const [queueTab, setQueueTab] = useState<'LIVE' | 'SIMULATED'>('LIVE');
+  const [operators, setOperators] = useState<Array<{ id: number; email: string }>>([]);
+  useEffect(() => {
+    if (!canAttachExplanation) return;
+    fetchWithAuth(`${API_BASE}/api/v1/operators/assignable`).then(response => response.ok ? response.json() : []).then(setOperators).catch(() => setOperators([]));
+  }, [canAttachExplanation]);
+  const assign = async (assigneeId: number | null) => {
+    if (!selectedAlert) return;
+    setTransitioning(true); setError(null);
+    try {
+      const response = await fetchWithAuth(`${API_BASE}/api/v1/alerts/${selectedAlert.id}/assignment`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignee_id: assigneeId }) });
+      if (!response.ok) throw new Error(`Could not assign alert (HTTP ${response.status})`);
+      onRefreshAlerts?.();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not assign alert'); }
+    finally { setTransitioning(false); }
+  };
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
@@ -176,8 +192,11 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
         </div>
       </div>
 
-      <DemoThreatsPanel canCreate={canAttachExplanation} />
-
+      <div className="flex gap-2 border-b border-slate-800 pb-2">
+        <button type="button" aria-pressed={queueTab === 'LIVE'} onClick={() => setQueueTab('LIVE')} className={`rounded border px-3 py-1.5 text-xs font-bold ${queueTab === 'LIVE' ? 'border-cyan-500 bg-cyan-950/40 text-cyan-300' : 'border-slate-700 text-slate-400'}`}>Live Alerts ({alerts.length})</button>
+        <button type="button" aria-pressed={queueTab === 'SIMULATED'} onClick={() => setQueueTab('SIMULATED')} className={`rounded border px-3 py-1.5 text-xs font-bold ${queueTab === 'SIMULATED' ? 'border-amber-500 bg-amber-950/30 text-amber-200' : 'border-slate-700 text-slate-400'}`}>Simulated Alerts</button>
+      </div>
+      {queueTab === 'SIMULATED' ? <DemoThreatsPanel canCreate={canAttachExplanation} /> : <>
       {/* Filter & Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#060913] border border-slate-800 rounded-xl p-3 shrink-0">
         <div className="flex flex-1 min-w-[260px] items-center gap-2 bg-[#040710] px-3 py-1.5 rounded-lg border border-slate-800">
@@ -376,6 +395,11 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      <label className="flex items-center gap-2 text-xs text-slate-300">Assigned to
+                        <select aria-label="Assign alert" disabled={!canAttachExplanation || transitioning} value={selectedAlert.assigned_to_id ?? ''} onChange={event => { void assign(event.target.value ? Number(event.target.value) : null); }} className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200">
+                          <option value="">Unassigned</option>{operators.map(operator => <option key={operator.id} value={operator.id}>{operator.email}</option>)}
+                        </select>
+                      </label>
                       <button
                         disabled={transitioning}
                         onClick={() => handleStatusChange('ACKNOWLEDGED')}
@@ -493,6 +517,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
           </table>
         </div>
       )}
+      </>}
     </div>
   );
 };

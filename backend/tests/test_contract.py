@@ -18,7 +18,7 @@ from app.api.deps import (
 from app.core.database import get_db
 from app.core.rule_config import active_rule_config
 from app.main import app
-from app.models import User
+from app.models import SurveillanceZone, SurveillanceZoneEvent, User
 
 # Disable Rate Limiting during contract testing to prevent 429 errors
 if hasattr(app.state, "limiter"):
@@ -53,7 +53,7 @@ def contract_dependencies(monkeypatch):
         def mock_add(instance):
             # Simulate a database-generated primary key for rows created by a
             # successful endpoint; validation failures never enter this path.
-            if isinstance(instance, User) and instance.id is None:
+            if isinstance(instance, (User, SurveillanceZone, SurveillanceZoneEvent)) and instance.id is None:
                 instance.id = 1
 
         mock_session.add = mock_add

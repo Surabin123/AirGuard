@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 import ctypes
 import logging
 import os
@@ -49,9 +50,27 @@ def _process_is_running(pid: int) -> bool:
 
 
 async def main():
+    from sqlalchemy import select
+
+    from app.core.rule_config import active_rule_config
+    from app.models import SystemRuleConfiguration
     from app.detection.autoencoder import UnsupervisedAutoencoder
     from app.detection.ensemble import TrustScoringEnsemble
     from app.detection.service import DetectionService
+
+    try:
+        async with async_session_maker() as config_db:
+            result = await config_db.execute(
+                select(SystemRuleConfiguration).where(SystemRuleConfiguration.id == 1)
+            )
+            row = result.scalar_one_or_none()
+            if row is not None:
+                validated = active_rule_config.__class__.model_validate(row.config_values)
+                for key, value in validated.model_dump().items():
+                    setattr(active_rule_config, key, value)
+                logger.info("Loaded persisted detection thresholds")
+    except Exception as exc:
+        logger.warning("Persisted detection thresholds unavailable; using defaults: %s", exc)
 
     logger.info("Initializing ML models for standalone detection worker...")
     ensemble = TrustScoringEnsemble(load_artifact=settings.ENABLE_LIVE_ML)
@@ -68,9 +87,28 @@ async def main():
     )
     detection_service.route_service = route_service
 
+    async def refresh_rule_settings():
+        while True:
+            await asyncio.sleep(15)
+            try:
+                async with async_session_maker() as config_db:
+                    result = await config_db.execute(select(SystemRuleConfiguration).where(SystemRuleConfiguration.id == 1))
+                    row = result.scalar_one_or_none()
+                    if row is not None:
+                        validated = active_rule_config.__class__.model_validate(row.config_values)
+                        for key, value in validated.model_dump().items():
+                            setattr(active_rule_config, key, value)
+            except Exception as exc:
+                logger.warning("Could not refresh detection thresholds: %s", exc)
+
+    config_refresh_task = asyncio.create_task(refresh_rule_settings())
+
     try:
         await detection_service.start_detection_loop()
     finally:
+        config_refresh_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await config_refresh_task
         await route_service.http_client.aclose()
         from app.core.redis import redis_client
         from app.ingestion.metadata_service import active_metadata_service

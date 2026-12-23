@@ -71,10 +71,55 @@ export const fetchAircraftTrustHistory = async (icao24: string, window = 10): Pr
   return res.json();
 };
 
+export type AircraftHistoryObservation = { id: number | null; received_at: string; latitude: number; longitude: number; altitude_m: number; velocity_ms: number; heading_deg: number; vertical_rate_ms: number; trust_score: number | null; is_synthetic?: boolean };
+export const fetchAircraftHistory = async (icao24: string, limit = 200): Promise<AircraftHistoryObservation[]> => {
+  const res = await fetchWithAuth(`${API_BASE}/api/v1/aircraft/${encodeURIComponent(icao24)}/history?limit=${limit}`);
+  if (!res.ok) throw new Error(`Failed to fetch aircraft history: ${res.statusText}`);
+  return res.json();
+};
+
+export type SavedSurveillanceZone = { id: number; user_id: number; name: string; latitude: number; longitude: number; radius_km: number; is_active: boolean; created_at: string; updated_at: string };
+export const fetchSurveillanceZones = async (): Promise<SavedSurveillanceZone[]> => {
+  const response = await fetchWithAuth(`${API_BASE}/api/v1/zones`);
+  if (!response.ok) throw new Error(`Failed to load surveillance zones: ${response.statusText}`);
+  return response.json();
+};
+export const saveSurveillanceZone = async (payload: Omit<SavedSurveillanceZone, 'id' | 'user_id' | 'created_at' | 'updated_at'>, id?: number): Promise<SavedSurveillanceZone> => {
+  const response = await fetchWithAuth(`${API_BASE}/api/v1/zones${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || `Failed to save zone: ${response.statusText}`); }
+  return response.json();
+};
+export const deleteSurveillanceZone = async (id: number): Promise<void> => {
+  const response = await fetchWithAuth(`${API_BASE}/api/v1/zones/${id}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error(`Failed to delete zone: ${response.statusText}`);
+};
+
+export type SurveillanceZoneEvent = { id: number; zone_id: number; icao24: string; kind: 'ENTRY' | 'EXIT'; observed_at: string };
+export const fetchSurveillanceZoneEvents = async (zoneId: number): Promise<SurveillanceZoneEvent[]> => {
+  const response = await fetchWithAuth(`${API_BASE}/api/v1/zones/${zoneId}/events`);
+  if (!response.ok) throw new Error(`Failed to load zone events: ${response.statusText}`);
+  return response.json();
+};
+export const saveSurveillanceZoneEvent = async (zoneId: number, event: Pick<SurveillanceZoneEvent, 'icao24' | 'kind' | 'observed_at'>): Promise<SurveillanceZoneEvent> => {
+  const response = await fetchWithAuth(`${API_BASE}/api/v1/zones/${zoneId}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event) });
+  if (!response.ok) throw new Error(`Failed to save zone event: ${response.statusText}`);
+  return response.json();
+};
+
 export const fetchAlerts = async (limit = 100): Promise<AlertLog[]> => {
   const res = await fetchWithAuth(`${API_BASE}/api/v1/alerts?limit=${limit}`);
   if (!res.ok) throw new Error(`Failed to fetch alerts: ${res.statusText}`);
-  return res.json();
+  const rows = await res.json() as AlertApiResponse[];
+  return rows.filter(row => !row.is_synthetic).map(row => ({
+    id: String(row.id), timestamp: row.detected_at, detected_at: row.detected_at,
+    icao24: row.icao24, callsign: row.callsign || row.icao24,
+    type: row.reason_text, reason_text: row.reason_text,
+    severity: row.combined_risk_score >= 0.8 ? 'high' as const : 'medium' as const,
+    scoreImpact: -Math.round(row.combined_risk_score * 100),
+    acknowledged: row.acknowledged ?? false, status: row.status ?? undefined,
+    combined_risk_score: row.combined_risk_score, assigned_to_id: row.assigned_to_id ?? null,
+    is_synthetic: false,
+  }));
 };
 
 export interface AirspaceEventCandidate {
@@ -346,6 +391,14 @@ export const removeFromWatchlist = async (icao24: string): Promise<{ status: str
   return res.json();
 };
 
+export const updateWatchlistPriority = async (icao24: string, priority: 'LOW' | 'MEDIUM' | 'HIGH'): Promise<import('../types').WatchlistItem> => {
+  const res = await fetchWithAuth(`${API_BASE}/api/v1/watchlist/${encodeURIComponent(icao24)}/priority`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ priority }),
+  });
+  if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body.detail || `Failed to update priority: ${res.statusText}`); }
+  return res.json();
+};
+
 export const fetchAnalystNotes = async (
   targetType: 'aircraft' | 'alert' | 'event' | 'case',
   targetId: string,
@@ -369,6 +422,17 @@ export const createAnalystNote = async (payload: {
   });
   if (!res.ok) throw new Error(`Failed to create analyst note: ${res.statusText}`);
   return res.json();
+};
+
+export const updateAnalystNote = async (id: number, content: string): Promise<import('../types').AnalystNote> => {
+  const res = await fetchWithAuth(`${API_BASE}/api/v1/notes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) });
+  if (!res.ok) throw new Error(`Failed to update analyst note: ${res.statusText}`);
+  return res.json();
+};
+
+export const deleteAnalystNote = async (id: number): Promise<void> => {
+  const res = await fetchWithAuth(`${API_BASE}/api/v1/notes/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(`Failed to delete analyst note: ${res.statusText}`);
 };
 
 export const fetchSourceHealthDetail = async (): Promise<import('../types').SourceHealthDetail> => {

@@ -2,6 +2,8 @@ import type { Flight } from '../types';
 
 export interface MonitorArea {
   id: string;
+  zoneId?: number;
+  isActive?: boolean;
   name: string;
   latitude: number;
   longitude: number;

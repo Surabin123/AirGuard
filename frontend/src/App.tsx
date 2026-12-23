@@ -734,9 +734,14 @@ export default function App() {
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState("viewer");
+  const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminSuccess, setAdminSuccess] = useState<string | null>(null);
   const [logFilterAction, setLogFilterAction] = useState("");
+  const [logFilterUser, setLogFilterUser] = useState("");
+  const [logFilterFrom, setLogFilterFrom] = useState("");
+  const [logFilterTo, setLogFilterTo] = useState("");
+  const [logFilterOutcome, setLogFilterOutcome] = useState("");
 
   const fetchWithAuth = useCallback(async (url: string, options: RequestInit = {}) => {
     const headers = new Headers(options.headers || {});
@@ -820,15 +825,21 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    setCurrentTier('tier1_overview');
+  const handleLogout = async () => {
+    try { await fetchWithAuth(`${API_BASE}/api/v1/auth/logout`, { method: 'POST' }); }
+    finally { logout(); setCurrentTier('tier1_overview'); }
   };
 
   const fetchAdminData = async () => {
     if (!token) return;
     try {
-      const logsRes = await fetchWithAuth(`${API_BASE}/api/v1/admin/audit-logs${logFilterAction ? `?action=${logFilterAction}` : ''}`);
+      const auditParams = new URLSearchParams();
+      if (logFilterAction) auditParams.set('action', logFilterAction);
+      if (logFilterUser) auditParams.set('user_id', logFilterUser);
+      if (logFilterFrom) auditParams.set('from_at', new Date(logFilterFrom).toISOString());
+      if (logFilterTo) auditParams.set('to_at', new Date(`${logFilterTo}T23:59:59`).toISOString());
+      if (logFilterOutcome) auditParams.set('outcome', logFilterOutcome);
+      const logsRes = await fetchWithAuth(`${API_BASE}/api/v1/admin/audit-logs?${auditParams}`);
       if (logsRes.ok) {
         const logsData = await logsRes.json();
         setAuditLogs(logsData);
@@ -868,6 +879,7 @@ export default function App() {
       setNewUserEmail("");
       setNewUserPassword("");
       setNewUserRole("viewer");
+      setIsCreateUserOpen(false);
       fetchAdminData();
     } catch (err: unknown) {
       setAdminError(err instanceof Error ? err.message : "Failed to submit operator data.");
@@ -892,12 +904,30 @@ export default function App() {
     }
   };
 
+  const handleUpdateUserRole = async (id: number, role: User['role']) => {
+    setAdminError(null);
+    setAdminSuccess(null);
+    try {
+      const response = await fetchWithAuth(`${API_BASE}/api/v1/admin/users/${id}/role`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || 'Failed to update operator role');
+      }
+      setAdminSuccess(`Operator role changed to ${role}.`);
+      await fetchAdminData();
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Failed to update operator role.');
+    }
+  };
+
   useEffect(() => {
     if (tier3Tab === 'admin' && token && currentUser?.role === 'admin') {
       fetchAdminData();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tier3Tab, token, currentUser, logFilterAction]);
+  }, [tier3Tab, token, currentUser, logFilterAction, logFilterUser, logFilterFrom, logFilterTo, logFilterOutcome]);
 
   // RuleConfig Slider Config State
   const [config, setConfig] = useState({
@@ -1167,6 +1197,7 @@ export default function App() {
                 scoreImpact: -Math.round(a.combined_risk_score * 100),
                 acknowledged: a.acknowledged ?? false,
                 status: a.status ?? undefined,
+                assigned_to_id: a.assigned_to_id ?? null,
                 combined_risk_score: a.combined_risk_score,
                 is_synthetic: a.is_synthetic ?? false
               };
@@ -1266,6 +1297,7 @@ export default function App() {
               scoreImpact: -Math.round(a.combined_risk_score * 100),
               acknowledged: a.acknowledged ?? false,
               status: a.status ?? undefined,
+              assigned_to_id: a.assigned_to_id ?? null,
               combined_risk_score: a.combined_risk_score,
               is_synthetic: a.is_synthetic ?? false
             };
@@ -2095,6 +2127,7 @@ export default function App() {
                     {airline.name}
                   </span>
                 </div>
+
               </div>
               {isStale && (
                 <span className="text-[9px] px-1 py-0.2 rounded font-mono bg-amber-950/60 border border-amber-500/40 text-amber-300 font-bold shrink-0">
@@ -2393,7 +2426,7 @@ export default function App() {
               : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
           }`}
         >
-          <span>Models</span>
+          <span>Detection Intelligence</span>
         </button>
 
         <button
@@ -4383,13 +4416,14 @@ export default function App() {
           {/* Tool 0.6: Watchlist Manager */}
           {tier3Tab === 'areas' && (
             <div className="flex-1 overflow-y-auto min-h-0 h-full">
-              <AreaMonitor key={currentUser?.id ?? 'guest'} userId={currentUser?.id ?? 'guest'} flights={flights}
+              <AreaMonitor key={currentUser?.id ?? 'guest'} userId={currentUser?.id ?? 'guest'} canManage={currentUser?.role === 'analyst' || currentUser?.role === 'admin'} flights={flights}
                 onInvestigate={(icao) => { setSelectedFlightId(icao); setTier3Tab('investigate'); }} />
             </div>
           )}
           {tier3Tab === 'watchlist' && (
             <div className="flex-1 overflow-y-auto min-h-0 h-full">
               <WatchlistManager
+                canManage={currentUser?.role === 'analyst' || currentUser?.role === 'admin'}
                 onSelectAircraft={(icao) => {
                   setSelectedFlightId(icao);
                   setTier3Tab('investigate');
@@ -4519,12 +4553,16 @@ export default function App() {
                 <div className="pt-5 border-t border-slate-800 flex gap-3">
                   <button
                     onClick={handleSaveConfig}
+                    disabled={currentUser?.role !== 'admin'}
+                    title={currentUser?.role !== 'admin' ? 'Only administrators can change detection settings.' : undefined}
                     className="flex-1 bg-cyan-500 hover:bg-cyan-400 text-black font-bold py-2 px-4 rounded transition-colors text-xs"
                   >
                     SAVE CONFIG
                   </button>
                   <button
                     onClick={handleResetConfig}
+                    disabled={currentUser?.role !== 'admin'}
+                    title={currentUser?.role !== 'admin' ? 'Only administrators can change detection settings.' : undefined}
                     className="border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-2 px-4 rounded transition-colors text-xs"
                   >
                     RESET TO DEFAULTS
@@ -4692,18 +4730,14 @@ export default function App() {
                       Manage who has access to this ground station and audit every action taken by operators.
                     </p>
                   </div>
-                  <select
-                    value={logFilterAction}
-                    onChange={(e) => setLogFilterAction(e.target.value)}
-                    className="bg-[#060913] border border-slate-800 rounded px-2 py-1 text-[10px] text-slate-300 focus:outline-none focus:border-cyan-500 font-normal"
-                  >
-                    <option value="">ALL ACTIONS</option>
-                    <option value="acknowledge">Acknowledge Alert</option>
-                    <option value="update_config">Update Thresholds</option>
-                    <option value="replay">Trigger Replay</option>
-                    <option value="create_user">Create User</option>
-                    <option value="delete_user">Delete User</option>
-                  </select>
+                  <input aria-label="Filter audits by action" value={logFilterAction} onChange={event => setLogFilterAction(event.target.value)} placeholder="Action name" className="bg-[#060913] border border-slate-800 rounded px-2 py-1 text-[10px] text-slate-300 focus:outline-none focus:border-cyan-500 font-normal" />
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-[10px]">
+                  <select aria-label="Filter audits by operator" value={logFilterUser} onChange={event => setLogFilterUser(event.target.value)} className="rounded border border-slate-800 bg-[#060913] px-2 py-1 text-slate-300"><option value="">ALL OPERATORS</option>{adminUsers.map(operator => <option key={operator.id} value={operator.id}>{operator.email}</option>)}</select>
+                  <input aria-label="Audit start date" type="date" value={logFilterFrom} onChange={event => setLogFilterFrom(event.target.value)} className="rounded border border-slate-800 bg-[#060913] px-2 py-1 text-slate-300" />
+                  <input aria-label="Audit end date" type="date" value={logFilterTo} onChange={event => setLogFilterTo(event.target.value)} className="rounded border border-slate-800 bg-[#060913] px-2 py-1 text-slate-300" />
+                  <select aria-label="Filter audit outcome" value={logFilterOutcome} onChange={event => setLogFilterOutcome(event.target.value)} className="rounded border border-slate-800 bg-[#060913] px-2 py-1 text-slate-300"><option value="">ALL OUTCOMES</option><option value="SUCCESS">SUCCESS</option><option value="FAILURE">FAILURE</option></select>
                 </div>
 
                 <div className="flex-1 overflow-x-auto min-h-0">
@@ -4715,12 +4749,13 @@ export default function App() {
                         <th className="py-2 px-2.5 font-bold">Action</th>
                         <th className="py-2 px-2.5 font-bold">Target</th>
                         <th className="py-2 px-2.5 font-bold">IP</th>
+                        <th className="py-2 px-2.5 font-bold">Outcome</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60 font-normal">
                       {auditLogs.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-6 text-center text-slate-600">
+                          <td colSpan={6} className="py-6 text-center text-slate-600">
                             NO AUDIT RECORD ENTRIES FOUND.
                           </td>
                         </tr>
@@ -4739,7 +4774,8 @@ export default function App() {
                               </span>
                             </td>
                             <td className="py-2 px-2.5 text-slate-400">{log.target_type}</td>
-                            <td className="py-2 px-2.5 text-slate-500">{log.ip_address || "127.0.0.1"}</td>
+                            <td className="py-2 px-2.5 text-slate-500">{log.ip_address || "—"}</td>
+                            <td className="py-2 px-2.5 text-slate-500">{log.outcome || 'SUCCESS'}</td>
                           </tr>
                         ))
                       )}
@@ -4752,6 +4788,7 @@ export default function App() {
                 <div className="border-b border-slate-800 pb-2">
                   <h2 className="text-sm font-bold text-slate-200 uppercase m-0">USER MANAGEMENT</h2>
                   <span className="text-[10px] text-slate-500 font-normal">Provision operator clearance profiles</span>
+                  <button type="button" onClick={() => { setNewUserEmail(''); setNewUserPassword(''); setNewUserRole('viewer'); setIsCreateUserOpen(true); }} className="mt-2 rounded bg-cyan-500 px-3 py-1 text-[10px] font-bold text-slate-950">CREATE USER</button>
                 </div>
 
                 {adminError && (
@@ -4765,14 +4802,16 @@ export default function App() {
                   </div>
                 )}
 
-                <form onSubmit={handleCreateUser} className="space-y-2.5 bg-[#060913] p-3 rounded border border-slate-800">
+                {isCreateUserOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><div className="w-full max-w-md rounded-xl border border-slate-700 bg-[#0b1220] p-4 shadow-2xl">
+                <div className="mb-3 flex items-center justify-between"><h3 id="create-user-title" className="text-sm font-bold text-white">Create operator account</h3><button type="button" onClick={() => setIsCreateUserOpen(false)} className="text-xs text-slate-400">Close</button></div>
+                <form autoComplete="off" onSubmit={handleCreateUser} className="space-y-2.5 bg-[#060913] p-3 rounded border border-slate-800">
                   <div className="text-[10px] text-slate-400 uppercase font-bold border-b border-slate-800 pb-1 mb-2">
                     Register Operator
                   </div>
                   <div>
                     <label className="text-[10px] text-slate-500 block mb-1 uppercase font-bold">Operator Email</label>
                     <input
-                      type="email" required placeholder="name@airguard.sec"
+                      type="email" required autoComplete="off" placeholder="name@airguard.sec"
                       value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)}
                       className="w-full bg-[#0a0f1d] border border-slate-800 rounded px-2.5 py-1 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 font-normal"
                     />
@@ -4780,7 +4819,7 @@ export default function App() {
                   <div>
                     <label className="text-[10px] text-slate-500 block mb-1 uppercase font-bold">Temporary Password</label>
                     <input
-                      type="password" required placeholder="••••••••••••"
+                      type="password" required autoComplete="new-password" placeholder="••••••••••••"
                       value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)}
                       className="w-full bg-[#0a0f1d] border border-slate-800 rounded px-2.5 py-1 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 font-normal"
                     />
@@ -4803,6 +4842,7 @@ export default function App() {
                     PROVISION OPERATOR
                   </button>
                 </form>
+                </div></div>}
 
                 <div className="flex-1 overflow-y-auto">
                   <div className="text-[10px] text-slate-500 uppercase font-bold mb-1.5">
@@ -4813,7 +4853,11 @@ export default function App() {
                       <div key={u.id} className="flex justify-between items-center p-2 rounded bg-[#060913] border border-slate-800 text-[10px] font-normal">
                         <div>
                           <div className="text-slate-200 font-bold">{u.email}</div>
-                          <div className="text-[10px] text-slate-500 uppercase">Role: <span className="text-slate-300 font-bold">{u.role}</span></div>
+                          <label className="mt-1 flex items-center gap-1 text-[10px] text-slate-500 uppercase">Role
+                            <select aria-label={`Role for ${u.email}`} value={u.role} disabled={u.id === currentUser.id} onChange={event => handleUpdateUserRole(u.id, event.target.value as User['role'])} className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-slate-200">
+                              <option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Admin</option>
+                            </select>
+                          </label>
                         </div>
                         {u.id !== currentUser.id && (
                           <button

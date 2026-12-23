@@ -1,18 +1,21 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { AnalystNote } from '../../types';
-import { fetchAnalystNotes, createAnalystNote } from '../../services/api';
+import { fetchAnalystNotes, createAnalystNote, updateAnalystNote, deleteAnalystNote } from '../../services/api';
 
 interface AnalystNotesWidgetProps {
   targetType: 'aircraft' | 'alert' | 'event' | 'case';
   targetId: string;
+  canEdit?: boolean;
 }
 
-export const AnalystNotesWidget: React.FC<AnalystNotesWidgetProps> = ({ targetType, targetId }) => {
+export const AnalystNotesWidget: React.FC<AnalystNotesWidgetProps> = ({ targetType, targetId, canEdit = false }) => {
   const [notes, setNotes] = useState<AnalystNote[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [newNote, setNewNote] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editContent, setEditContent] = useState('');
 
   const loadNotes = useCallback(() => {
     setLoading(true);
@@ -54,6 +57,15 @@ export const AnalystNotesWidget: React.FC<AnalystNotesWidgetProps> = ({ targetTy
     }
   };
 
+  const saveEdit = async (id: number) => {
+    try { await updateAnalystNote(id, editContent.trim()); setEditingId(null); setEditContent(''); loadNotes(); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Failed to update note'); }
+  };
+  const removeNote = async (id: number) => {
+    try { await deleteAnalystNote(id); loadNotes(); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Failed to delete note'); }
+  };
+
   return (
     <div className="bg-[#0b1220] border border-slate-800 rounded-xl p-5 sm:p-6 text-slate-100 shadow-xl space-y-5">
       {/* Header */}
@@ -79,7 +91,7 @@ export const AnalystNotesWidget: React.FC<AnalystNotesWidgetProps> = ({ targetTy
       )}
 
       {/* New Note Form */}
-      <form onSubmit={handleSubmit} className="space-y-3">
+      {canEdit && <form onSubmit={handleSubmit} className="space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <textarea
             value={newNote}
@@ -96,7 +108,7 @@ export const AnalystNotesWidget: React.FC<AnalystNotesWidgetProps> = ({ targetTy
             {submitting ? 'Saving...' : 'Post Note'}
           </button>
         </div>
-      </form>
+      </form>}
 
       {/* Notes List */}
       {loading ? (
@@ -128,9 +140,8 @@ export const AnalystNotesWidget: React.FC<AnalystNotesWidgetProps> = ({ targetTy
                     {dateStr}
                   </span>
                 </div>
-                <p className="text-xs text-slate-200 leading-relaxed font-sans">
-                  {n.content}
-                </p>
+                {editingId === n.id ? <><textarea aria-label="Edit analyst note" value={editContent} onChange={event => setEditContent(event.target.value)} className="mt-2 w-full rounded border border-slate-700 bg-slate-900 p-2 text-xs" /><div className="mt-2 flex gap-2"><button type="button" disabled={editContent.trim().length < 2} onClick={() => saveEdit(n.id)} className="text-xs text-cyan-300">Save</button><button type="button" onClick={() => setEditingId(null)} className="text-xs text-slate-400">Cancel</button></div></> : <p className="text-xs text-slate-200 leading-relaxed font-sans">{n.content}</p>}
+                {canEdit && <div className="mt-2 flex gap-3"><button type="button" onClick={() => { setEditingId(n.id); setEditContent(n.content); }} className="text-[11px] text-cyan-300">Edit</button><button type="button" onClick={() => removeNote(n.id)} className="text-[11px] text-rose-300">Delete</button></div>}
               </div>
             );
           })}

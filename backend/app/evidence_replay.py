@@ -26,6 +26,10 @@ class ExperimentConfig(BaseModel):
         "timestamp_shift",
         "missing_field",
         "stale_observation",
+        "impossible_speed",
+        "abnormal_climb_rate",
+        "duplicate_icao",
+        "normal_control",
     ]
     intensity: float = Field(default=1.0, gt=0, le=20)
     start_index: int = Field(default=2, ge=1)
@@ -239,6 +243,25 @@ def run_experiment(
             row["latitude"] = max(
                 -90, min(90, row["latitude"] + 0.5 * config.intensity)
             )
+        elif config.scenario == "impossible_speed":
+            # Move the reported position far enough in the existing observation
+            # interval for the position-jump physics rule to evaluate its speed.
+            row["latitude"] = max(
+                -90, min(90, row["latitude"] + 5.0 * config.intensity)
+            )
+        elif config.scenario == "abnormal_climb_rate":
+            row["vertical_rate_ms"] = 100.0 * config.intensity
+            quality = row.setdefault("data_quality", {})
+            observed = set(quality.get("observed_fields", []))
+            observed.add("vertical_rate")
+            quality["observed_fields"] = sorted(observed)
+            quality["missing_fields"] = [
+                name for name in quality.get("missing_fields", []) if name != "vertical_rate"
+            ]
+        elif config.scenario == "duplicate_icao":
+            # This experiment has no synchronized independent report stream.
+            # Keep the duplicate detector unavailable instead of fabricating evidence.
+            row.setdefault("data_quality", {})["duplicate_icao_simulation_requested"] = True
         elif config.scenario == "replay_segment":
             prior = original[
                 max(0, config.start_index - 2 + ((i - config.start_index) % 2))
@@ -270,6 +293,9 @@ def run_experiment(
                     "vertical_rate": "vertical_rate_ms",
                 }[field]
             ] = None
+        elif config.scenario == "normal_control":
+            # Baseline control intentionally leaves telemetry unchanged.
+            pass
         row["counterfactual"] = True
     original_results = _assess(original, config.threshold, config.rule_config)
     modified_results = _assess(modified, config.threshold, config.rule_config)

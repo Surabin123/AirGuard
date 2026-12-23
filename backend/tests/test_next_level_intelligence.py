@@ -145,8 +145,8 @@ async def test_api_ablation_study_endpoint():
     assert res.status_code == 200
     data = res.json()
     assert "configurations" in data
-    assert len(data["configurations"]) == 4
-    assert data["configurations"][-1]["precision"] > 0.99
+    assert data["configurations"] == []
+    assert "Persisted, labeled research evaluations" in data["dataset_description"]
 
     app.dependency_overrides.clear()
 

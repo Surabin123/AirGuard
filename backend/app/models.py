@@ -83,6 +83,7 @@ class Alert(Base):
     status: Mapped[str] = mapped_column(
         String(20), default="NEW", server_default="NEW", index=True
     )
+    assigned_to_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
     aircraft_state: Mapped["AircraftState"] = relationship(back_populates="alerts")
@@ -166,7 +167,7 @@ class User(Base):
 
     # Relationships
     audit_logs: Mapped[list["AuditLog"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", passive_deletes=True
     )
 
 
@@ -184,6 +185,7 @@ class AuditLog(Base):
         DateTime(timezone=True), default=datetime.utcnow
     )
     ip_address: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False, default="SUCCESS", server_default="SUCCESS")
 
     # Relationships
     user: Mapped[Optional["User"]] = relationship(back_populates="audit_logs")
@@ -350,6 +352,49 @@ class WatchlistItem(Base):
     )
 
 
+class SurveillanceZone(Base):
+    """Per-operator saved geographic monitoring zone."""
+
+    __tablename__ = "surveillance_zones"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    radius_km: Mapped[float] = mapped_column(Float, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class SurveillanceZoneEvent(Base):
+    """Transition observed by an operator's live area monitor."""
+
+    __tablename__ = "surveillance_zone_events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    zone_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("surveillance_zones.id", ondelete="CASCADE"), nullable=False, index=True)
+    icao24: Mapped[str] = mapped_column(String(6), nullable=False)
+    kind: Mapped[str] = mapped_column(String(5), nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SystemRuleConfiguration(Base):
+    __tablename__ = "system_rule_configuration"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    config_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    changed_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class SystemRuleConfigurationHistory(Base):
+    __tablename__ = "system_rule_configuration_history"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    changed_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    previous_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    new_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class AnalystNote(Base):
     """Analyst qualitative notes attached to aircraft, alerts, investigations, or events."""
 
@@ -389,3 +434,14 @@ class EvidenceReplayRun(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class EvidenceReplayReview(Base):
+    __tablename__ = "evidence_replay_reviews"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("evidence_replay_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    reviewer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="NEW")
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (Index("uq_evidence_replay_review_run_user", "run_id", "reviewer_id", unique=True),)

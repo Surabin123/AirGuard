@@ -14,6 +14,7 @@ class RuleConfig(BaseModel):
     # 1200 km/h (~Mach 0.98) serves as a conservative upper bound for non-military flight dynamics.
     max_implied_speed_kmh: float = Field(
         default=1200.0,
+        gt=0,
         description="Maximum physical ground speed allowed between successive updates in km/h",
     )
 
@@ -23,6 +24,7 @@ class RuleConfig(BaseModel):
     # >50 km apart within the same second indicates address cloning or transmitter spoofing.
     duplicate_icao_dist_km: float = Field(
         default=50.0,
+        gt=0,
         description="Minimum distance separation in km to classify reports in the same second as duplicate",
     )
 
@@ -32,6 +34,7 @@ class RuleConfig(BaseModel):
     # is set to flag anomalous jumps in altitude telemetry for normal civilian trackers.
     max_vertical_rate_ms: float = Field(
         default=50.0,
+        gt=0,
         description="Maximum absolute vertical climb or descent speed in m/s",
     )
 
@@ -40,13 +43,15 @@ class RuleConfig(BaseModel):
     # Ground height checks require a compatible local elevation reference.
     max_ground_altitude_m: float = Field(
         default=100.0,
+        ge=0,
         description="Maximum height above known local ground elevation when on_ground is True",
     )
     max_ground_speed_ms: float = Field(
-        default=77.0, description="Maximum velocity allowed when on_ground is True"
+        default=77.0, gt=0, description="Maximum velocity allowed when on_ground is True"
     )
     min_flight_speed_ms: float = Field(
         default=20.0,
+        ge=0,
         description="Minimum flight speed threshold required when airborne (on_ground is False)",
     )
 

@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import type { WatchlistItem } from '../../types';
-import { fetchWatchlist, addToWatchlist, removeFromWatchlist } from '../../services/api';
+import { fetchWatchlist, addToWatchlist, removeFromWatchlist, updateWatchlistPriority } from '../../services/api';
 
 interface WatchlistManagerProps {
   onSelectAircraft: (icao24: string) => void;
+  canManage?: boolean;
 }
 
-export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAircraft }) => {
+export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAircraft, canManage = false }) => {
   const [items, setItems] = useState<WatchlistItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -14,7 +15,7 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
   // Form State
   const [newIcao, setNewIcao] = useState<string>('');
   const [newCallsign, setNewCallsign] = useState<string>('');
-  const [newPriority, setNewPriority] = useState<string>('HIGH');
+  const [newPriority, setNewPriority] = useState<string>('MEDIUM');
   const [newNotes, setNewNotes] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
@@ -43,6 +44,10 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
   useEffect(() => {
     loadWatchlist();
   }, [loadWatchlist]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') fetchWatchlist().then(setItems).catch(() => {}); }, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,24 +85,26 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
     }
   };
 
+  const handlePriority = async (icao: string, priority: 'LOW' | 'MEDIUM' | 'HIGH') => {
+    try {
+      await updateWatchlistPriority(icao, priority);
+      setItems(current => current.map(item => item.icao24.toLowerCase() === icao.toLowerCase() ? { ...item, priority } : item));
+      setError(null);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to update priority'); }
+  };
+
   const getPriorityBadge = (priority: string) => {
     switch (priority) {
-      case 'CRITICAL':
-        return (
-          <span className="px-2 py-0.5 rounded bg-rose-950/40 text-rose-300 border border-rose-800 text-[10px] font-bold font-mono">
-            CRITICAL
-          </span>
-        );
       case 'HIGH':
         return (
           <span className="px-2 py-0.5 rounded bg-amber-950/40 text-amber-300 border border-amber-800 text-[10px] font-bold font-mono">
             HIGH
           </span>
         );
-      case 'ELEVATED':
+      case 'MEDIUM':
         return (
           <span className="px-2 py-0.5 rounded bg-sky-950/40 text-sky-300 border border-sky-800 text-[10px] font-bold font-mono">
-            ELEVATED
+            MEDIUM
           </span>
         );
       default:
@@ -123,12 +130,12 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
         </div>
 
         <div className="flex items-center gap-2">
-          <button
+          {canManage && <button
             onClick={() => setShowAddForm((prev) => !prev)}
             className="px-3.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold font-mono transition-colors shadow-sm cursor-pointer"
           >
             {showAddForm ? '✕ Close Form' : '+ Add Target'}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -186,10 +193,9 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
                 onChange={(e) => setNewPriority(e.target.value)}
                 className="w-full h-9 bg-[#060913] border border-slate-700 rounded-lg px-3 text-xs text-slate-100 focus:outline-none focus:border-cyan-500 font-mono"
               >
-                <option value="CRITICAL">CRITICAL</option>
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
                 <option value="HIGH">HIGH</option>
-                <option value="ELEVATED">ELEVATED</option>
-                <option value="ROUTINE">ROUTINE</option>
               </select>
             </div>
           </div>
@@ -247,6 +253,7 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
                 <th className="py-3 px-4">Aircraft</th>
                 <th className="py-3 px-4">ICAO Hex</th>
                 <th className="py-3 px-4">Surveillance Notes</th>
+                <th className="py-3 px-4">Latest Telemetry</th>
                 <th className="py-3 px-4">Enlisted</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -255,7 +262,7 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
               {filteredItems.slice(0, visibleCount).map((item) => (
                 <tr key={item.id} className="hover:bg-slate-800/50 transition-colors">
                   <td className="py-3 px-4 whitespace-nowrap">
-                    {getPriorityBadge(item.priority)}
+                    {canManage ? <select aria-label={`Priority for ${item.icao24.toUpperCase()}`} value={item.priority} onChange={e => void handlePriority(item.icao24, e.target.value as 'LOW' | 'MEDIUM' | 'HIGH')} className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"><option value="LOW">LOW</option><option value="MEDIUM">MEDIUM</option><option value="HIGH">HIGH</option></select> : getPriorityBadge(item.priority)}
                   </td>
                   <td className="py-3 px-4 font-bold text-slate-100 whitespace-nowrap font-sans">
                     {item.callsign || item.icao24.toUpperCase()}
@@ -266,16 +273,19 @@ export const WatchlistManager: React.FC<WatchlistManagerProps> = ({ onSelectAirc
                   <td className="py-3 px-4 max-w-xs truncate text-slate-400">
                     {item.notes || '—'}
                   </td>
+                  <td className="py-3 px-4 text-slate-400">
+                    {item.staleness_status === 'LOST' ? `Last seen ${item.last_seen_at ? new Date(item.last_seen_at).toLocaleString() : 'unknown'}` : `${item.latitude?.toFixed(3) ?? '—'}, ${item.longitude?.toFixed(3) ?? '—'} · ${item.altitude_m == null ? '—' : `${Math.round(item.altitude_m)} m`} · ${item.velocity_ms == null ? '—' : `${Math.round(item.velocity_ms)} m/s`} · trust ${item.current_trust_score == null ? 'unassessed' : `${item.current_trust_score}%`}`}
+                  </td>
                   <td className="py-3 px-4 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                     {new Date(item.created_at).toLocaleDateString()}
                   </td>
                   <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                    <button
+                    {canManage && <button
                       onClick={() => onSelectAircraft(item.icao24)}
                       className="px-2.5 py-1 bg-sky-950/60 hover:bg-sky-900 border border-sky-800/80 text-sky-300 rounded text-xs font-medium transition-colors cursor-pointer"
                     >
                       Focus Target →
-                    </button>
+                    </button>}
                     <button
                       onClick={() => handleRemove(item.icao24)}
                       className="px-2.5 py-1 bg-rose-950/40 hover:bg-rose-900 border border-rose-800/60 text-rose-400 rounded text-xs font-medium transition-colors cursor-pointer"

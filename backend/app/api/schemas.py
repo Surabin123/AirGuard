@@ -208,6 +208,7 @@ class AlertResponse(BaseModel):
     status: str | None = Field(
         default=None, description="Current review status when available."
     )
+    assigned_to_id: int | None = None
 
     model_config = {"from_attributes": True, "extra": "ignore"}
 
@@ -345,7 +346,13 @@ class SystemHealthResponse(BaseModel):
 class UserRegister(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=8, max_length=1024)
-    role: str = "viewer"  # viewer, analyst, admin
+    role: Literal["viewer", "analyst", "admin"] = "viewer"
+
+    model_config = {"strict": True, "extra": "forbid"}
+
+
+class UserRoleUpdate(BaseModel):
+    role: Literal["viewer", "analyst", "admin"]
 
     model_config = {"strict": True, "extra": "forbid"}
 
@@ -381,6 +388,7 @@ class AuditLogResponse(BaseModel):
     target_id: str | None = None
     timestamp: datetime
     ip_address: str | None = None
+    outcome: str = "SUCCESS"
 
     model_config = {"from_attributes": True, "strict": True, "extra": "forbid"}
 
@@ -601,8 +609,12 @@ class AircraftDetailResponse(BaseModel):
 class WatchlistItemCreate(BaseModel):
     icao24: str = Field(..., min_length=3, max_length=6)
     callsign: str | None = Field(default=None, max_length=10)
-    priority: Literal["LOW", "NORMAL", "HIGH", "CRITICAL"] = "NORMAL"
+    priority: Literal["LOW", "MEDIUM", "HIGH"] = "MEDIUM"
     notes: str | None = None
+
+
+class WatchlistPriorityUpdate(BaseModel):
+    priority: Literal["LOW", "MEDIUM", "HIGH"]
 
 
 class WatchlistItemResponse(BaseModel):
@@ -617,13 +629,61 @@ class WatchlistItemResponse(BaseModel):
     current_risk_score: float | None = None
     staleness_status: str | None = None
     last_event: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    altitude_m: float | None = None
+    velocity_ms: float | None = None
+    heading_deg: float | None = None
+    last_seen_at: datetime | None = None
 
     model_config = {"from_attributes": True, "extra": "ignore"}
+
+
+class SurveillanceZoneCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    radius_km: float = Field(..., ge=1, le=1000)
+    is_active: bool = False
+
+
+class SurveillanceZoneResponse(BaseModel):
+    id: int
+    user_id: int
+    name: str
+    latitude: float
+    longitude: float
+    radius_km: float
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True, "extra": "ignore"}
+
+
+class SurveillanceZoneEventCreate(BaseModel):
+    icao24: str = Field(..., pattern=r"^[0-9A-Fa-f]{6}$")
+    kind: Literal["ENTRY", "EXIT"]
+    observed_at: datetime
+
+
+class SurveillanceZoneEventResponse(BaseModel):
+    id: int
+    zone_id: int
+    icao24: str
+    kind: Literal["ENTRY", "EXIT"]
+    observed_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class AnalystNoteCreate(BaseModel):
     target_type: Literal["aircraft", "alert", "event", "case"]
     target_id: str = Field(..., min_length=1, max_length=100)
+    content: str = Field(..., min_length=2, max_length=5000)
+
+
+class AnalystNoteUpdate(BaseModel):
     content: str = Field(..., min_length=2, max_length=5000)
 
 
@@ -806,12 +866,12 @@ class AblationStudyResponse(BaseModel):
 
 
 class PipelineLatencyResponse(BaseModel):
-    source_to_redis_ms: float
-    redis_to_worker_ms: float
-    worker_processing_ms: float
-    db_persistence_ms: float
-    websocket_delivery_ms: float
-    total_pipeline_ms: float
-    p50_latency_ms: float
-    p95_latency_ms: float
-    p99_latency_ms: float
+    source_to_redis_ms: float | None = None
+    redis_to_worker_ms: float | None = None
+    worker_processing_ms: float | None = None
+    db_persistence_ms: float | None = None
+    websocket_delivery_ms: float | None = None
+    total_pipeline_ms: float | None = None
+    p50_latency_ms: float | None = None
+    p95_latency_ms: float | None = None
+    p99_latency_ms: float | None = None

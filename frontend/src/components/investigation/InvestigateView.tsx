@@ -12,6 +12,7 @@ import { AnalystNotesWidget } from './AnalystNotesWidget';
 import { AircraftComparisonModal } from './AircraftComparisonModal';
 import { InvestigationReportPanel } from './InvestigationReportPanel';
 import { ResearchIntegrityPanel } from './ResearchIntegrityPanel';
+import { AircraftHistoryPanel } from './AircraftHistoryPanel';
 
 interface InvestigateViewProps {
   selectedIcao: string | null;
@@ -40,7 +41,7 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
       f.callsign?.toLowerCase().includes(query)).slice(0, 100);
   }, [availableFlights, search]);
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'EVIDENCE' | 'NARRATIVE' | 'DELTA' | 'CORRELATION' | 'NOTES' | 'REPORT' | 'INTEGRITY'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'EVIDENCE' | 'HISTORY' | 'NARRATIVE' | 'DELTA' | 'CORRELATION' | 'NOTES' | 'REPORT' | 'INTEGRITY'>('OVERVIEW');
   useEffect(() => {
     if (evidenceRequest > 0) setActiveTab('EVIDENCE');
   }, [evidenceRequest]);
@@ -117,10 +118,11 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
 
         {/* Tab Sub-Navigation */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          {(['OVERVIEW', 'EVIDENCE', 'NARRATIVE', 'DELTA', 'CORRELATION', 'NOTES', 'REPORT', 'INTEGRITY'] as const).map((tabId) => {
+          {(['OVERVIEW', 'EVIDENCE', 'HISTORY', 'NARRATIVE', 'DELTA', 'CORRELATION', 'NOTES', 'REPORT', 'INTEGRITY'] as const).map((tabId) => {
             const labels: Record<typeof tabId, string> = {
               OVERVIEW: 'Trust & Overview',
               EVIDENCE: 'Evidence & SHAP',
+              HISTORY: 'Aircraft History',
               NARRATIVE: 'Timeline Narrative',
               DELTA: 'What Changed?',
               CORRELATION: 'Airspace Correlation',
@@ -209,6 +211,8 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
             <InvestigationNarrative icao24={activeIcao} />
           )}
 
+          {activeTab === 'HISTORY' && <AircraftHistoryPanel icao24={activeIcao} />}
+
           {activeTab === 'REPORT' && <InvestigationReportPanel aircraftIcao={activeIcao} />}
 
           {activeTab === 'DELTA' && (
@@ -220,7 +224,7 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
           )}
 
           {activeTab === 'NOTES' && (
-            <AnalystNotesWidget targetType="aircraft" targetId={activeIcao} />
+            <AnalystNotesWidget targetType="aircraft" targetId={activeIcao} canEdit={canAnalyze} />
           )}
         </div>
       )}
