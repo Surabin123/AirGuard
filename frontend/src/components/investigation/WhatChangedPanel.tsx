@@ -45,7 +45,7 @@ export const WhatChangedPanel: React.FC<WhatChangedPanelProps> = ({ icao24 }) =>
             What Changed? — Differential State Comparator
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
-            Comparing current state against previous stable state {baselineSec}s prior
+            Requested a report at least {baselineSec}s earlier; the available reports determine the actual interval.
           </p>
         </div>
 
@@ -82,6 +82,7 @@ export const WhatChangedPanel: React.FC<WhatChangedPanelProps> = ({ icao24 }) =>
 
       {delta && !loading && (
         <div className="space-y-4">
+          <p className="text-xs text-slate-400">Actual interval: {Math.round(delta.time_delta_seconds)} seconds between saved reports. Several choices can select the same report when the feed updates less often. A large change across a long interval is not, by itself, a detector alert.</p>
           {/* Finding Callout */}
           <div
             className={`p-3.5 rounded-xl border text-xs leading-relaxed ${
@@ -111,7 +112,7 @@ export const WhatChangedPanel: React.FC<WhatChangedPanelProps> = ({ icao24 }) =>
                   </span>
                   {d.is_abnormal && (
                     <span className="px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-400 border border-rose-800/60 text-[10px] font-bold font-mono">
-                      ABNORMAL
+                      LARGE CHANGE
                     </span>
                   )}
                 </div>

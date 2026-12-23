@@ -11,10 +11,9 @@ export const DetectorAgreementMatrix: React.FC<DetectorAgreementMatrixProps> = (
   const dag = (tech.detector_agreement as Record<string, unknown>) || {};
   const layers = (dag.layers as Record<string, { label?: string; status?: string; score?: number | null; details?: string }>) || {};
 
-  const agreeingCount = (dag.agreeing_count as number) ?? 4;
-  const activeCount = (dag.active_detector_count as number) ?? 4;
+  const activeCount = (dag.evaluating_count as number) ?? 0;
   const hasDisagreement = Boolean(dag.has_disagreement);
-  const summary = (dag.agreement_summary as string) || `${agreeingCount}/${activeCount} Detectors Aligned`;
+  const summary = (dag.agreement_summary as string) || 'Detector evidence is still accumulating.';
 
   const fallbackLayers: Record<string, { label: string; status: string; score: number | null; details: string }> = {
     tier1_rules: {
@@ -94,7 +93,7 @@ export const DetectorAgreementMatrix: React.FC<DetectorAgreementMatrixProps> = (
                   : 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
               }`}
             >
-              {agreeingCount}/{activeCount} Aligned
+              {activeCount} of {Object.keys(layers).length || 5} layers evaluated
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">

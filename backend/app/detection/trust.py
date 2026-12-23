@@ -341,7 +341,10 @@ def compute_detector_agreement(
         agreement_summary = f"{alerting_count}/{evaluating_count} detectors in agreement (Anomaly corroborated)"
         agreement_ratio = 1.0
     else:
-        agreement_summary = f"{evaluating_count}/{evaluating_count} detectors in agreement (Nominal verified)"
+        agreement_summary = (
+            f"{passing_count}/{evaluating_count} available layers have no flag; "
+            "unavailable layers remain unassessed"
+        )
         agreement_ratio = 1.0
 
     return {
