@@ -51,7 +51,6 @@ services:
   - type: web
     name: airguard-web
     runtime: static
-    region: singapore
     branch: codex/ci-smoke-check
     autoDeployTrigger: checksPass
     rootDir: frontend
