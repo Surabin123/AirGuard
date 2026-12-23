@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 from pydantic import ValidationError
 
-from app.api.v1.evidence_replay import RecordingPack, reproduce
+from app.api.v1.evidence_replay import RecordingPack, _signature, reproduce
 from app.evidence_replay import (
     ExperimentConfig,
     _digest,
@@ -50,6 +50,16 @@ def recorded_track():
 
 
 class EvidenceReplayTests(unittest.TestCase):
+    def test_recording_signature_survives_browser_json_roundtrip(self):
+        observations = [{"icao24": "a1b2c3", "latitude": 20.0, "velocity_ms": 230.0}]
+        browser_copy = json.loads(json.dumps(observations))
+        browser_copy[0]["latitude"] = 20
+        browser_copy[0]["velocity_ms"] = 230
+        self.assertEqual(
+            _signature("a1b2c3", "demo", observations),
+            _signature("a1b2c3", "demo", browser_copy),
+        )
+
     def test_original_is_preserved_and_counterfactual_is_isolated(self):
         track = recorded_track()
         before = copy.deepcopy(track)

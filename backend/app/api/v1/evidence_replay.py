@@ -51,12 +51,25 @@ class RunRequest(BaseModel):
 
 
 def _signature(icao24: str, provenance: str, observations: list[dict[str, Any]]) -> str:
+    def canonical(value: Any) -> Any:
+        # JSON clients serialize 20.0 as 20. Keep signed exports stable after
+        # a browser parses and re-serializes the recording.
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, dict):
+            return {key: canonical(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [canonical(item) for item in value]
+        return value
+
     payload = json.dumps(
-        {
-            "icao24": icao24.lower(),
-            "provenance": provenance,
-            "observations": observations,
-        },
+        canonical(
+            {
+                "icao24": icao24.lower(),
+                "provenance": provenance,
+                "observations": observations,
+            }
+        ),
         sort_keys=True,
         separators=(",", ":"),
         default=str,
