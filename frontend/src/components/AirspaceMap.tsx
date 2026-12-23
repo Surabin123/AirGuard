@@ -1082,7 +1082,7 @@ export const AirspaceMap: React.FC<AirspaceMapProps> = ({
         />
 
         {/* Top Unified Tactical Header Bar (Clean, Non-Colliding) */}
-        <div className="airguard-map-controls absolute top-3 left-3 right-3 z-[450] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pointer-events-auto">
+        <div className="airguard-map-controls absolute top-3 left-3 right-3 z-[450] flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#050b18]/85 p-2 pointer-events-auto">
           {/* Left: Region Select & Quick Filters */}
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             {/* Region Dropdown */}

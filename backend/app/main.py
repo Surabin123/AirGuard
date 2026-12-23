@@ -81,11 +81,17 @@ async def lifespan(app: FastAPI):
     poll_interval_seconds = settings.OPENSKY_POLL_INTERVAL_SECONDS or (
         90.0 if opensky_auth.configured else 900.0
     )
+    from app.ingestion.sources import AdsbLolAreaSource
+
+    source_adapter = AdsbLolAreaSource() if os.getenv("AIRCRAFT_SOURCE") == "adsb_lol" else None
+    if source_adapter is not None:
+        poll_interval_seconds = 900.0
     ingestion_service = OpenSkyIngestionService(
         db_session_maker=async_session_maker,
         poll_interval_seconds=poll_interval_seconds,
         detection_service=detection_service,
         route_service=route_service,
+        source_adapter=source_adapter,
     )
     endpoints_mod.active_ingestion_service = ingestion_service
     from app.api.v1.endpoints import SYSTEM_STATS

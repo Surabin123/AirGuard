@@ -2181,24 +2181,6 @@ export default function App() {
           aria-label="AirGuard system status"
           className="flex items-center gap-3 bg-[#03060d] border border-slate-800 px-3.5 py-1.5 rounded"
         >
-          {/* Item 1: Connected / Disconnected (Green / Red) */}
-          <div className="flex items-center gap-2 pr-3 border-r border-slate-800">
-            <span className="text-[10px] text-slate-500 font-bold uppercase hidden sm:inline">BACKEND STREAM:</span>
-            <div className={`flex items-center gap-1.5 text-xs font-bold ${
-              websocketStatus === 'connected' ? 'text-emerald-400' :
-              websocketStatus === 'connecting' ? 'text-amber-400' : 'text-rose-400'
-            }`}>
-              <span className={`w-2 h-2 rounded-full ${
-                websocketStatus === 'connected' ? 'bg-emerald-500' :
-                websocketStatus === 'connecting' ? 'bg-amber-500' : 'bg-rose-500'
-              }`} />
-              <span>
-                {websocketStatus === 'connected' ? 'CONNECTED' :
-                 websocketStatus === 'connecting' ? 'CONNECTING...' : 'DISCONNECTED'}
-              </span>
-            </div>
-          </div>
-
           <div className="flex items-center gap-2 pr-3 border-r border-slate-800">
             <span className="text-[10px] text-slate-500 font-bold uppercase hidden sm:inline">AIRCRAFT SOURCE:</span>
             <span className={`text-[10px] font-bold ${upstreamStatus === 'LIVE' ? 'text-emerald-300' : 'text-amber-300'}`}>
