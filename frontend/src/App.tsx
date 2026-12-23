@@ -28,7 +28,6 @@ const InvestigateView = lazy(() => import('./components/investigation/Investigat
 const ThreatsCenter = lazy(() => import('./components/threats/ThreatsCenter').then(m => ({ default: m.ThreatsCenter })));
 const WatchlistManager = lazy(() => import('./components/watchlist/WatchlistManager').then(m => ({ default: m.WatchlistManager })));
 const AreaMonitor = lazy(() => import('./components/airspace/AreaMonitor').then(m => ({ default: m.AreaMonitor })));
-const FlightExplorer = lazy(() => import('./components/airspace/FlightExplorer').then(m => ({ default: m.FlightExplorer })));
 const SourceHealthCenter = lazy(() => import('./components/sources/SourceHealthCenter').then(m => ({ default: m.SourceHealthCenter })));
 const ModelCenter = lazy(() => import('./components/models/ModelCenter').then(m => ({ default: m.ModelCenter })));
 import { LoginPage } from './components/auth/LoginPage';
@@ -472,7 +471,7 @@ export default function App() {
 
   // Single application-shell navigation state.
   const [currentTier, setCurrentTier] = useState<'tier1_overview' | 'tier2_radar' | 'tier3_tools'>('tier1_overview');
-  const [tier3Tab, setTier3Tab] = useState<'admin' | 'playback' | 'config' | 'analytics' | 'about' | 'alerts' | 'details' | 'investigate' | 'threats' | 'watchlist' | 'sources' | 'models' | 'areas' | 'explorer'>('threats');
+  const [tier3Tab, setTier3Tab] = useState<'admin' | 'playback' | 'config' | 'analytics' | 'about' | 'alerts' | 'details' | 'investigate' | 'threats' | 'watchlist' | 'sources' | 'models' | 'areas'>('threats');
   const [playbackTool, setPlaybackTool] = useState<'history' | 'lab'>('history');
   const [linkedReplayRunId, setLinkedReplayRunId] = useState<number | null>(null);
   const [aircraftSearch, setAircraftSearch] = useState('');
@@ -915,6 +914,7 @@ export default function App() {
     max_turn_rate_deg_s: 3.0,
     min_turn_step_km: 0.2
   });
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   // Historical Playback States
   const [currentUtcTime, setCurrentUtcTime] = useState<string>('');
@@ -1694,7 +1694,7 @@ export default function App() {
   // Save config settings
   const handleSaveConfig = async () => {
     if (!token) {
-      alert("Sign in to save configuration changes.");
+      setNotice({ tone: 'error', text: 'Sign in to save configuration changes.' });
       return;
     }
     try {
@@ -1704,13 +1704,13 @@ export default function App() {
         body: JSON.stringify(config)
       });
       if (res.ok) {
-        alert("Config parameters saved successfully.");
+        setNotice({ tone: 'success', text: 'Detection settings saved. They apply to new observations; existing alerts are not recalculated.' });
       } else {
         const errorData = await res.json();
-        alert(`Failed to save config: ${errorData.detail || "Unauthorized access."}`);
+        setNotice({ tone: 'error', text: `Failed to save settings: ${errorData.detail || 'Unauthorized access.'}` });
       }
     } catch (err) {
-      alert("Failed to save config.");
+      setNotice({ tone: 'error', text: 'Failed to save detection settings.' });
     }
   };
 
@@ -2039,10 +2039,10 @@ export default function App() {
         link.click();
         document.body.removeChild(link);
       } else {
-        alert("Failed to compile session report.");
+        setNotice({ tone: 'error', text: 'Could not generate the session report.' });
       }
     } catch (_err) {
-      alert("Connection to backend report engine failed.");
+      setNotice({ tone: 'error', text: 'Report service is unavailable.' });
     }
   };
 
@@ -2359,9 +2359,9 @@ export default function App() {
           className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'areas' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
         >Area monitor</button>
         <button
-          onClick={() => { setCurrentTier('tier3_tools'); setTier3Tab('explorer'); }}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'explorer' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
-        >Flight explorer</button>
+          onClick={() => { setCurrentTier('tier3_tools'); setTier3Tab('analytics'); }}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'analytics' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
+        >Detector status</button>
 
         <button
           onClick={() => {
@@ -2456,6 +2456,10 @@ export default function App() {
           </button>
         )}
       </nav>
+      {notice && <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`mx-4 my-2 flex items-center justify-between rounded border px-3 py-2 text-sm ${notice.tone === 'error' ? 'border-rose-700 bg-rose-950/40 text-rose-200' : 'border-emerald-700 bg-emerald-950/40 text-emerald-200'}`}>
+        <span>{notice.text}</span>
+        <button type="button" onClick={() => setNotice(null)} className="ml-4 underline">Dismiss</button>
+      </div>}
 
       {/* ========================================================================= */}
       {/* 4-STAGE PIPELINE DIAGNOSTIC HUD BANNER (DEV MODE & REAL-TIME CONTINUITY)  */}
@@ -4385,7 +4389,6 @@ export default function App() {
           )}
 
           {/* Tool 0.6: Watchlist Manager */}
-          {tier3Tab === 'explorer' && <div className="flex-1 overflow-y-auto min-h-0 h-full"><FlightExplorer /></div>}
           {tier3Tab === 'areas' && (
             <div className="flex-1 overflow-y-auto min-h-0 h-full">
               <AreaMonitor key={currentUser?.id ?? 'guest'} userId={currentUser?.id ?? 'guest'} flights={flights}
