@@ -23,7 +23,8 @@ async def bootstrap_admin(session_factory=async_session_maker) -> None:
     password = os.getenv("BOOTSTRAP_ADMIN_PASSWORD", "")
     if not email or "@" not in email or len(password) < 16:
         raise RuntimeError(
-            "Set BOOTSTRAP_ADMIN_EMAIL and a password of at least 16 characters."
+            "Set BOOTSTRAP_ADMIN_EMAIL and a password of at least 16 characters "
+            f"(email_valid={bool(email and '@' in email)}, password_length={len(password)})."
         )
     async with session_factory() as db:
         async with db.begin():
