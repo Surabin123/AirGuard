@@ -291,9 +291,10 @@ export const fetchAirspaceRiskGrid = async (
   return res.json();
 };
 
-export const compareAircraft = async (icaoA: string, icaoB: string): Promise<import('../types').AircraftComparison> => {
+export const compareAircraft = async (icaoA: string, icaoB: string, signal?: AbortSignal): Promise<import('../types').AircraftComparison> => {
   const res = await fetchWithAuth(
     `${API_BASE}/api/v1/aircraft/compare?icao_a=${encodeURIComponent(icaoA)}&icao_b=${encodeURIComponent(icaoB)}`,
+    { signal },
   );
   if (!res.ok) throw new Error(`Failed to compare aircraft ${icaoA} and ${icaoB}: ${res.statusText}`);
   return res.json();

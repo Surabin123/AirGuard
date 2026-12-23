@@ -21,14 +21,18 @@ export const AircraftComparisonModal: React.FC<AircraftComparisonModalProps> = (
   const [comparison, setComparison] = useState<AircraftComparison | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!selectedSecondaryIcao) return;
     let isMounted = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     setLoading(true);
     setError(null);
+    setComparison(null);
 
-    compareAircraft(primaryIcao, selectedSecondaryIcao)
+    compareAircraft(primaryIcao, selectedSecondaryIcao, controller.signal)
       .then((data) => {
         if (isMounted) {
           setComparison(data);
@@ -37,15 +41,17 @@ export const AircraftComparisonModal: React.FC<AircraftComparisonModalProps> = (
       })
       .catch((err) => {
         if (isMounted) {
-          setError(err.message || 'Failed to compare aircraft');
+          setError(err instanceof Error && err.name === 'AbortError' ? 'Comparison timed out. Please retry.' : err.message || 'Failed to compare aircraft');
           setLoading(false);
         }
-      });
+      }).finally(() => window.clearTimeout(timeout));
 
     return () => {
       isMounted = false;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
-  }, [primaryIcao, selectedSecondaryIcao]);
+  }, [primaryIcao, selectedSecondaryIcao, retry]);
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 sm:p-6 animate-fadeIn">
@@ -97,6 +103,7 @@ export const AircraftComparisonModal: React.FC<AircraftComparisonModalProps> = (
           <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/50 text-rose-300 text-xs flex items-center gap-2">
             <span>▲</span>
             <span>{error}</span>
+            <button type="button" onClick={() => setRetry(value => value + 1)} className="ml-auto underline">Retry</button>
           </div>
         )}
 

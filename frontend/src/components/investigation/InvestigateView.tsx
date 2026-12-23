@@ -18,6 +18,7 @@ interface InvestigateViewProps {
   availableFlights: Flight[];
   onSelectIcao: (icao: string) => void;
   canAnalyze?: boolean;
+  evidenceRequest?: number;
 }
 
 export const InvestigateView: React.FC<InvestigateViewProps> = ({
@@ -25,6 +26,7 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
   availableFlights,
   onSelectIcao,
   canAnalyze = false,
+  evidenceRequest = 0,
 }) => {
   const activeIcao = selectedIcao || (availableFlights.length > 0 ? availableFlights[0].id : null);
   const [detail, setDetail] = useState<AircraftDetailResponse | null>(null);
@@ -39,6 +41,9 @@ export const InvestigateView: React.FC<InvestigateViewProps> = ({
   }, [availableFlights, search]);
 
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'EVIDENCE' | 'NARRATIVE' | 'DELTA' | 'CORRELATION' | 'NOTES' | 'REPORT' | 'INTEGRITY'>('OVERVIEW');
+  useEffect(() => {
+    if (evidenceRequest > 0) setActiveTab('EVIDENCE');
+  }, [evidenceRequest]);
   const [showComparison, setShowComparison] = useState<boolean>(false);
   const [watchlistItems, setWatchlistItems] = useState<WatchlistItem[]>([]);
 

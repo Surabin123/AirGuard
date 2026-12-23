@@ -13,7 +13,7 @@ const presets = [
   { name: 'Mumbai', latitude: 19.08, longitude: 72.88 },
   { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 },
 ];
-const initial = { name: '', latitude: '28.61', longitude: '77.21', radiusKm: '50' };
+const initial = { name: '', latitude: '', longitude: '', radiusKm: '50' };
 const input = 'rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100';
 const button = 'rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-700';
 
@@ -58,7 +58,7 @@ export function AreaMonitor({ flights, userId, onInvestigate }: Props) {
   };
   return <section className="space-y-5 text-slate-100">
     <header><h2 className="text-2xl font-bold">Area monitor</h2>
-      <p className="text-sm text-slate-400">Create a geographic area and explore aircraft currently reported within its radius. Areas are saved in this browser.</p></header>
+      <p className="text-sm text-slate-400">Choose a centre and a search radius to see aircraft reported nearby. The radius is measured from that centre, not from your own location. Areas are saved in this browser.</p></header>
     <div className="grid gap-5 lg:grid-cols-[minmax(250px,1fr)_2fr]">
       <form onSubmit={submit} className="space-y-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
         <h3 className="font-semibold">{editing ? 'Edit area' : 'Create an area'}</h3>
@@ -71,6 +71,7 @@ export function AreaMonitor({ flights, userId, onInvestigate }: Props) {
             {presets.map(p => <option key={p.name}>{p.name}</option>)}
           </select>
         </label>
+        <p className="text-xs text-amber-200">The quick location sets the city-centre coordinates. An area name such as “Colaba” is only a label; enter Colaba’s coordinates to centre the search there.</p>
         {(['name', 'latitude', 'longitude', 'radiusKm'] as const).map(field =>
           <label key={field} className="block text-sm">{({ name: 'Area name', latitude: 'Latitude', longitude: 'Longitude', radiusKm: 'Radius (km)' })[field]}
             <input className={`${input} mt-1 w-full`} value={form[field]} required
@@ -79,6 +80,7 @@ export function AreaMonitor({ flights, userId, onInvestigate }: Props) {
               max={field === 'latitude' ? 90 : field === 'longitude' ? 180 : field === 'radiusKm' ? 1000 : undefined}
               onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))} />
           </label>)}
+        <p className="text-xs text-slate-400">50 km is the editable search radius around the coordinates above. It is not the distance to the area from you.</p>
         <button className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950" type="submit">Save area</button>
         {editing && <button type="button" className={`ml-2 ${button}`} onClick={() => { setEditing(null); setForm(initial); }}>Cancel</button>}
         <p role="status" className="text-sm text-cyan-300">{message}</p>

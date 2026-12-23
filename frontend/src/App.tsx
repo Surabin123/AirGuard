@@ -471,7 +471,7 @@ export default function App() {
 
   // Single application-shell navigation state.
   const [currentTier, setCurrentTier] = useState<'tier1_overview' | 'tier2_radar' | 'tier3_tools'>('tier1_overview');
-  const [tier3Tab, setTier3Tab] = useState<'admin' | 'playback' | 'config' | 'analytics' | 'about' | 'alerts' | 'details' | 'investigate' | 'threats' | 'watchlist' | 'sources' | 'models' | 'areas'>('threats');
+  const [tier3Tab, setTier3Tab] = useState<'admin' | 'playback' | 'config' | 'about' | 'alerts' | 'details' | 'investigate' | 'threats' | 'watchlist' | 'sources' | 'models' | 'areas'>('threats');
   const [playbackTool, setPlaybackTool] = useState<'history' | 'lab'>('history');
   const [linkedReplayRunId, setLinkedReplayRunId] = useState<number | null>(null);
   const [aircraftSearch, setAircraftSearch] = useState('');
@@ -686,6 +686,7 @@ export default function App() {
 
   // Target detail drawer open state
   const [, setIsDetailDrawerOpen] = useState<boolean>(false);
+  const [evidenceRequest, setEvidenceRequest] = useState(0);
 
   const handleMapSelectFlight = useCallback((flight: Flight | null) => {
     setSelectedFlightId(flight ? flight.id : null);
@@ -693,14 +694,9 @@ export default function App() {
 
   const handleMapOpenDetails = useCallback((flight: Flight) => {
     setSelectedFlightId(flight.id);
-    setCurrentTier('tier2_radar');
-    setIsDetailDrawerOpen(true);
-    setTimeout(() => {
-      const el = document.getElementById('target-inspection-panel');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 80);
+    setEvidenceRequest(value => value + 1);
+    setTier3Tab('investigate');
+    setCurrentTier('tier3_tools');
   }, [setSelectedFlightId, setCurrentTier]);
 
   // Login form state
@@ -2267,7 +2263,7 @@ export default function App() {
             <button
               onClick={() => {
                 setCurrentTier('tier3_tools');
-                setTier3Tab('analytics');
+                setTier3Tab('threats');
               }}
               className={`text-[10px] font-bold px-2 py-1 rounded transition-colors ${
                 currentTier === 'tier3_tools'
@@ -2358,11 +2354,6 @@ export default function App() {
           onClick={() => { setCurrentTier('tier3_tools'); setTier3Tab('areas'); }}
           className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'areas' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
         >Area monitor</button>
-        <button
-          onClick={() => { setCurrentTier('tier3_tools'); setTier3Tab('analytics'); }}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${currentTier === 'tier3_tools' && tier3Tab === 'analytics' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
-        >Detector status</button>
-
         <button
           onClick={() => {
             setCurrentTier('tier3_tools');
@@ -2682,12 +2673,12 @@ export default function App() {
               <button
                 onClick={() => {
                   setCurrentTier('tier3_tools');
-                  setTier3Tab('analytics');
+                  setTier3Tab('threats');
                 }}
                 className="p-2.5 rounded bg-[#080d18] border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-slate-100 transition-colors"
               >
-                <span className="block font-bold">Analytics</span>
-                <span className="text-[10px] text-slate-500 font-normal">Live detector overview</span>
+                <span className="block font-bold">Threats</span>
+                <span className="text-[10px] text-slate-500 font-normal">Review alerts and demo cases</span>
               </button>
               <button
                 onClick={() => {
@@ -2751,11 +2742,11 @@ export default function App() {
               <button
                 onClick={() => {
                   setCurrentTier('tier3_tools');
-                  setTier3Tab('analytics');
+                  setTier3Tab('threats');
                 }}
                 className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 font-normal"
               >
-                Analytics
+                Threats
               </button>
               <button
                 onClick={() => {
@@ -4364,6 +4355,7 @@ export default function App() {
                 availableFlights={flights}
                 onSelectIcao={(icao) => setSelectedFlightId(icao)}
                 canAnalyze={currentUser?.role === 'analyst' || currentUser?.role === 'admin'}
+                evidenceRequest={evidenceRequest}
               />
             </div>
           )}
@@ -4417,39 +4409,6 @@ export default function App() {
           {tier3Tab === 'models' && (
             <div className="flex-1 overflow-y-auto min-h-0 h-full">
               <ModelCenter />
-            </div>
-          )}
-
-          {/* Tool 2: Analytics & Replay */}
-          {tier3Tab === 'analytics' && (
-            <div className="flex-1 grid grid-cols-12 gap-5 min-h-0 overflow-y-auto">
-              <section className="col-span-12 lg:col-span-7 bg-[#080d18] border border-slate-800 rounded p-5 space-y-4">
-                <div className="border-b border-slate-800 pb-3">
-                  <h2 className="text-sm font-bold text-slate-200 uppercase m-0">LIVE DATA & DETECTOR STATUS</h2>
-                  <p className="text-[11px] text-slate-400 mt-1">Operational counts reflect observations currently available to this application instance.</p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-[#060913] border border-slate-800 rounded p-4"><div className="text-[10px] text-slate-500">LIVE AIRCRAFT</div><div className="text-2xl text-slate-100 font-semibold mt-1">{liveAircraftCount}</div></div>
-                  <div className="bg-[#060913] border border-slate-800 rounded p-4"><div className="text-[10px] text-slate-500">WITH DETECTOR SCORE</div><div className="text-2xl text-slate-100 font-semibold mt-1">{stats.scoredCount}</div></div>
-                  <div className="bg-[#060913] border border-slate-800 rounded p-4"><div className="text-[10px] text-slate-500">SOURCE CONNECTION</div><div className={`text-lg font-semibold mt-2 ${backendHealth === 'online' ? 'text-emerald-400' : 'text-amber-300'}`}>{backendHealth === 'online' ? 'CONNECTED' : 'UNAVAILABLE'}</div></div>
-                </div>
-                <div className="bg-[#060913] border border-slate-800 rounded p-4 text-xs text-slate-300 leading-relaxed space-y-2">
-                  <p>Coverage depends on the connected surveillance provider, its receiver network, API limits, and the current query area. This live view does not represent every aircraft worldwide.</p>
-                  <p>Missing source fields remain unavailable. Aircraft without enough evidence are not assigned a detector score.</p>
-                </div>
-              </section>
-              <section className="col-span-12 lg:col-span-5 bg-[#080d18] border border-slate-800 rounded p-5 space-y-3">
-                <div className="border-b border-slate-800 pb-2"><h2 className="text-sm font-bold text-slate-200 uppercase m-0">VALIDATION STATUS</h2><span className="text-[10px] text-slate-400">Evidence status for the active detector</span></div>
-                <div className="bg-[#060913] p-3 rounded border border-amber-900/60 text-xs text-slate-300 space-y-2 leading-relaxed">
-                  <div className="font-bold text-amber-300">RESEARCH ML DISABLED · VALIDATION NOT ESTABLISHED</div>
-                  <p>Live triage uses deterministic telemetry rules. No independently labeled real-world evaluation set is configured, so precision, recall, and model accuracy are not reported.</p>
-                  <p>Detector scores are heuristic triage signals, not calibrated probabilities or proof of spoofing.</p>
-                </div>
-                <div className="bg-[#060913] p-3 rounded border border-slate-800 text-xs text-slate-300 leading-relaxed">
-                  <div className="font-semibold text-slate-100 mb-1">ACTIVE EVIDENCE PIPELINE</div>
-                  Real source observations are normalized, checked by deterministic kinematic rules, and retained with field-level data quality. Research ML scores are not part of live decisions.
-                </div>
-              </section>
             </div>
           )}
 
