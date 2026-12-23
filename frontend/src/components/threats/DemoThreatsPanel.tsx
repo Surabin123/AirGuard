@@ -45,6 +45,7 @@ export function DemoThreatsPanel({ canCreate }: { canCreate: boolean }) {
   const [runs, setRuns] = useState<RunDetail[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [report, setReport] = useState<DemoReport | null>(null);
+  const [reportError, setReportError] = useState('');
   const [reviews, setReviews] = useState<Record<number, DemoReview>>(loadReviews);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,8 +61,10 @@ export function DemoThreatsPanel({ canCreate }: { canCreate: boolean }) {
   useEffect(() => {
     if (selectedId === null) return;
     setReport(null);
-    request<DemoReport>(`/runs/${selectedId}/report`).then(setReport).catch(err => setError(String(err)));
+    setReportError('');
+    request<DemoReport>(`/runs/${selectedId}/report`).then(setReport).catch(err => setReportError(String(err)));
   }, [selectedId]);
+  const selectedRun = runs.find(run => run.id === selectedId);
 
   const review = (id: number, changes: Partial<DemoReview>) => {
     const next = { ...reviews, [id]: { status: reviews[id]?.status || 'NEW', note: reviews[id]?.note || '', ...changes } };
@@ -105,14 +108,14 @@ export function DemoThreatsPanel({ canCreate }: { canCreate: boolean }) {
         <span className="font-semibold text-amber-200">SYNDEMO · position jump #{run.id}</span><span className="ml-2 text-xs text-slate-400">{reviews[run.id]?.status || 'NEW'} · {run.result.summary.modified_alerts_in_window} simulated alert</span><p className="text-xs text-slate-300">{finding(run)}</p>
       </button>)}</div>
       <div className="max-h-60 overflow-y-auto rounded border border-slate-700 bg-slate-950/70 p-3">
-        {selectedId === null ? <p className="text-slate-400">Select a simulated case to review its evidence and report here.</p> : <>
+        {!selectedRun ? <p className="text-slate-400">Select a simulated case to review its evidence and report here.</p> : <>
           <strong className="text-amber-200">Simulated case #{selectedId} · investigation report</strong>
-          <p className="mt-1 text-xs text-slate-300">{finding(runs.find(run => run.id === selectedId)!)}</p>
+          <p className="mt-1 text-xs text-slate-300">{finding(selectedRun)}</p>
           {report ? <><p className="mt-2 text-xs text-slate-400">{report.observation_range.count} synthetic observations · {report.trajectory_comparison.length} modified points · hash {report.experiment.experiment_hash.slice(0, 12)}…</p>
             <div className="mt-2 max-h-24 overflow-y-auto text-xs text-slate-300">{report.trajectory_comparison.map(change => <p key={change.index}>Point {change.index + 1}: {Object.entries(change.fields).map(([field, values]) => `${field} ${String(values.recorded)} → ${String(values.simulated)}`).join(' · ')}</p>)}</div>
             <p className="mt-2 text-xs text-amber-200">Limitations: {report.limitations.join(' ')}</p>
             <button type="button" onClick={() => { const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `airguard-demo-case-${selectedId}.json`; link.click(); URL.revokeObjectURL(url); }} className="mt-2 text-xs text-cyan-300 underline">Download case report</button>
-          </> : <p className="mt-2 text-xs text-slate-400">Loading case report…</p>}
+          </> : reportError ? <p role="alert" className="mt-2 text-xs text-rose-300">Could not load this case report: {reportError}</p> : <p className="mt-2 text-xs text-slate-400">Loading case report…</p>}
           <div className="mt-3 border-t border-slate-700 pt-2"><p className="text-xs text-slate-400">Demo-only review, saved in this browser; not part of the live alert audit log.</p>
             <div className="mt-2 flex flex-wrap gap-2">{(['NEW', 'INVESTIGATING', 'RESOLVED', 'FALSE POSITIVE'] as const).map(status => <button key={status} type="button" disabled={!canCreate} onClick={() => review(selectedId, { status })} className={`rounded border px-2 py-1 text-xs disabled:opacity-50 ${reviews[selectedId]?.status === status ? 'border-amber-400 text-amber-200' : 'border-slate-600 text-slate-300'}`}>{status}</button>)}</div>
             <textarea aria-label="Demo case review note" disabled={!canCreate} value={reviews[selectedId]?.note || ''} onChange={event => review(selectedId, { note: event.target.value })} placeholder="Add a demo review note" className="mt-2 w-full rounded border border-slate-700 bg-slate-900 p-2 text-xs disabled:opacity-50" />
