@@ -3,18 +3,18 @@
 import httpx
 import pytest
 
-from app.ingestion.sources import AdsbLolAreaSource
+from app.ingestion.sources import AdsbFiAreaSource
 
 
 @pytest.mark.asyncio
-async def test_adsb_lol_area_source_converts_live_observations(monkeypatch):
+async def test_adsb_fi_area_source_converts_live_observations(monkeypatch):
     async def no_wait(_seconds):
         return None
 
     monkeypatch.setattr("app.ingestion.sources.asyncio.sleep", no_wait)
 
     def respond(request: httpx.Request) -> httpx.Response:
-        assert request.url.host == "api.adsb.lol"
+        assert request.url.host == "opendata.adsb.fi"
         return httpx.Response(
             200,
             json={
@@ -37,11 +37,11 @@ async def test_adsb_lol_area_source_converts_live_observations(monkeypatch):
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        response, records = await AdsbLolAreaSource().fetch(client, "", {})
+        response, records = await AdsbFiAreaSource().fetch(client, "", {})
 
     assert response.status_code == 200
     assert len(records) == 1
-    assert records[0]["source"] == "adsb.lol"
+    assert records[0]["source"] == "adsb.fi"
     assert records[0]["baro_altitude"] == pytest.approx(3048)
     assert records[0]["velocity"] == pytest.approx(102.8888)
     assert records[0]["last_contact"] == 1798029998

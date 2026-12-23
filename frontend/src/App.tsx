@@ -2185,7 +2185,7 @@ export default function App() {
             <span className="text-[10px] text-slate-500 font-bold uppercase hidden sm:inline">AIRCRAFT SOURCE:</span>
             <span className={`text-[10px] font-bold ${upstreamStatus === 'LIVE' ? 'text-emerald-300' : 'text-amber-300'}`}>
               {upstreamStatus === 'LIVE'
-                ? `${healthData.source_name === 'adsb.lol' ? 'ADSB.lol' : 'OpenSky'} LIVE`
+                ? `${healthData.source_name === 'adsb.fi' ? 'adsb.fi' : 'OpenSky'} LIVE`
                 : upstreamStatus}
             </span>
           </div>

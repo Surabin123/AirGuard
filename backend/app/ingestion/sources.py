@@ -82,10 +82,10 @@ class OpenSkyStateVectorSource:
         return response, records
 
 
-class AdsbLolAreaSource:
+class AdsbFiAreaSource:
     """Live regional ADS-B observations when OpenSky is unreachable from the host."""
 
-    name = "adsb.lol"
+    name = "adsb.fi"
     POINTS = ((28.61, 77.21), (19.08, 72.88), (12.97, 77.59))
 
     async def fetch(
@@ -97,7 +97,7 @@ class AdsbLolAreaSource:
             if index:
                 await asyncio.sleep(1.1)
             response = await client.get(
-                f"https://api.adsb.lol/v2/point/{lat}/{lon}/250"
+                f"https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/250"
             )
             response.raise_for_status()
             payload = response.json()

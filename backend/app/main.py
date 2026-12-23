@@ -81,10 +81,10 @@ async def lifespan(app: FastAPI):
     poll_interval_seconds = settings.OPENSKY_POLL_INTERVAL_SECONDS or (
         90.0 if opensky_auth.configured else 900.0
     )
-    from app.ingestion.sources import AdsbLolAreaSource
+    from app.ingestion.sources import AdsbFiAreaSource
 
     source_adapter = (
-        AdsbLolAreaSource() if os.getenv("AIRCRAFT_SOURCE") == "adsb_lol" else None
+        AdsbFiAreaSource() if os.getenv("AIRCRAFT_SOURCE") == "adsb_fi" else None
     )
     if source_adapter is not None:
         poll_interval_seconds = 900.0
