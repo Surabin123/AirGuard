@@ -125,10 +125,22 @@ class AdsbLolAreaSource:
                     "latitude": ac["lat"],
                     "baro_altitude": altitude_m,
                     "on_ground": on_ground,
-                    "velocity": float(speed_knots) * 0.514444 if isinstance(speed_knots, (int, float)) else None,
+                    "velocity": (
+                        float(speed_knots) * 0.514444
+                        if isinstance(speed_knots, (int, float))
+                        else None
+                    ),
                     "true_track": ac.get("track"),
-                    "vertical_rate": float(vertical_fpm) * 0.00508 if isinstance(vertical_fpm, (int, float)) else None,
-                    "geo_altitude": float(ac["alt_geom"]) * 0.3048 if isinstance(ac.get("alt_geom"), (int, float)) else None,
+                    "vertical_rate": (
+                        float(vertical_fpm) * 0.00508
+                        if isinstance(vertical_fpm, (int, float))
+                        else None
+                    ),
+                    "geo_altitude": (
+                        float(ac["alt_geom"]) * 0.3048
+                        if isinstance(ac.get("alt_geom"), (int, float))
+                        else None
+                    ),
                     "squawk": ac.get("squawk"),
                     "source": self.name,
                 }

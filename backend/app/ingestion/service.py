@@ -269,7 +269,8 @@ class OpenSkyIngestionService:
                 "sensors_are_geometry": False,
             },
             "received_at": received_at,
-            "source": (vector.get("source") if isinstance(vector, dict) else None) or self.source_adapter.name,
+            "source": (vector.get("source") if isinstance(vector, dict) else None)
+            or self.source_adapter.name,
             "reported_nic": reported_nic,
             "metadata": {
                 "is_known_entity": is_known,

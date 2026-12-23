@@ -83,7 +83,9 @@ async def lifespan(app: FastAPI):
     )
     from app.ingestion.sources import AdsbLolAreaSource
 
-    source_adapter = AdsbLolAreaSource() if os.getenv("AIRCRAFT_SOURCE") == "adsb_lol" else None
+    source_adapter = (
+        AdsbLolAreaSource() if os.getenv("AIRCRAFT_SOURCE") == "adsb_lol" else None
+    )
     if source_adapter is not None:
         poll_interval_seconds = 900.0
     ingestion_service = OpenSkyIngestionService(
