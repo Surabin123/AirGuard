@@ -757,6 +757,16 @@ export default function App() {
     return res;
   }, [token, setToken, setUser]);
 
+  useEffect(() => {
+    const expireSession = () => {
+      setToken(null);
+      setUser(null);
+      setLoginError('Your session expired. Sign in again to continue.');
+    };
+    window.addEventListener('airguard:session-expired', expireSession);
+    return () => window.removeEventListener('airguard:session-expired', expireSession);
+  }, [setToken, setUser]);
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);

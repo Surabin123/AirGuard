@@ -32,7 +32,11 @@ export const fetchWithAuth = async (url: string, options: RequestInit = {}): Pro
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(url, { ...options, headers });
+  const response = await fetch(url, { ...options, headers });
+  if (response.status === 401 && token) {
+    window.dispatchEvent(new Event('airguard:session-expired'));
+  }
+  return response;
 };
 
 export const fetchAlertExplanation = async (alertId: number): Promise<AlertExplanation> => {
