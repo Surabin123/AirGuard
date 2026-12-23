@@ -2184,7 +2184,9 @@ export default function App() {
           <div className="flex items-center gap-2 pr-3 border-r border-slate-800">
             <span className="text-[10px] text-slate-500 font-bold uppercase hidden sm:inline">AIRCRAFT SOURCE:</span>
             <span className={`text-[10px] font-bold ${upstreamStatus === 'LIVE' ? 'text-emerald-300' : 'text-amber-300'}`}>
-              {upstreamStatus === 'LIVE' ? 'LIVE FEED' : upstreamStatus}
+              {upstreamStatus === 'LIVE'
+                ? `${healthData.source_name === 'adsb.lol' ? 'ADSB.lol' : 'OpenSky'} LIVE`
+                : upstreamStatus}
             </span>
           </div>
 
