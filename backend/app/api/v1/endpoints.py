@@ -16,6 +16,7 @@ from fastapi import (
 
 logger = logging.getLogger("airguard.api")
 import math
+import secrets
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any
@@ -1444,7 +1445,104 @@ async def get_alerts(
     result = await db.execute(
         query.order_by(Alert.detected_at.desc()).limit(limit).offset(offset)
     )
-    return result.scalars().all()
+    alerts = result.scalars().all()
+    if not simulated or not alerts:
+        return alerts
+    state_result = await db.execute(
+        select(AircraftState).where(
+            AircraftState.id.in_([alert.aircraft_state_id for alert in alerts])
+        )
+    )
+    states = {state.id: state for state in state_result.scalars().all()}
+    enriched = []
+    for alert in alerts:
+        payload = AlertResponse.model_validate(alert).model_dump()
+        state = states.get(alert.aircraft_state_id)
+        if state:
+            payload.update(
+                callsign=state.callsign,
+                latitude=state.latitude,
+                longitude=state.longitude,
+                altitude_m=state.altitude_m,
+                velocity_ms=state.velocity_ms,
+                vertical_rate_ms=state.vertical_rate_ms,
+            )
+        enriched.append(payload)
+    return enriched
+
+
+@router.post("/alerts/demo")
+@limiter.limit("3/minute")
+async def run_anomaly_demo(
+    request: Request,
+    current_user: User = Depends(require_analyst),
+    db: AsyncSession = Depends(get_db),
+):
+    """Send isolated DEMO aircraft records through the standard detector and persistence path."""
+    service = active_detection_service
+    if service is None:
+        raise HTTPException(status_code=503, detail="Detection service is unavailable")
+
+    run_id = secrets.token_hex(1)
+    scenarios = [
+        ("1", "SPEED", "impossible speed", 0.04, 0.0, 220.0, 0.0),
+        ("2", "JUMP", "position jump", 1.8, 0.0, 220.0, 0.0),
+        ("3", "CLIMB", "abnormal climb", 0.0, 0.0, 220.0, 75.0),
+        ("4", "NORMAL", "normal comparison", 0.0005, 0.0005, 220.0, 0.2),
+    ]
+    start = datetime.now(timezone.utc) - timedelta(seconds=30)
+    results = []
+    demo_icaos = []
+    for suffix, name, anomaly, jump_lat, jump_lon, speed, climb in scenarios:
+        icao24 = f"d{run_id}{suffix}a0"
+        demo_icaos.append(icao24)
+        base_lat, base_lon = 12.97, 77.59
+        for index in range(6):
+            anomalous = index == 5 and suffix != "NORMAL"
+            record = {
+                "icao24": icao24,
+                "callsign": f"DEMO-{name}",
+                "latitude": base_lat + (jump_lat if anomalous else index * 0.0001),
+                "longitude": base_lon + (jump_lon if anomalous else index * 0.0001),
+                "altitude_m": 9000.0
+                + (500.0 if anomalous and suffix == "CLIMB" else index * 2.0),
+                "velocity_ms": 833.33 if anomalous and suffix == "SPEED" else speed,
+                "heading_deg": 45.0,
+                "vertical_rate_ms": climb if anomalous else 0.2,
+                "on_ground": False,
+                "received_at": start + timedelta(seconds=5 * index),
+                "source": "airguard_demo_simulator",
+                "reported_nic": None,
+                "data_quality": {
+                    "observed_fields": [
+                        "latitude",
+                        "longitude",
+                        "altitude",
+                        "velocity",
+                        "heading",
+                        "vertical_rate",
+                        "on_ground",
+                    ]
+                },
+                "metadata": {"is_synthetic": True, "demo": True, "scenario": anomaly},
+            }
+            score = await service.process_record(record)
+            if score and (score.get("is_alert_triggered") or anomalous):
+                results.append({**score, "scenario": anomaly, "demo": True})
+    alerts_result = await db.execute(
+        select(Alert).where(
+            Alert.is_synthetic.is_(True),
+            Alert.icao24.in_(demo_icaos),
+            Alert.detected_at >= start,
+        )
+    )
+    persisted_alerts = alerts_result.scalars().all()
+    return {
+        "demo": True,
+        "processed": 24,
+        "alert_count": len(persisted_alerts),
+        "results": results,
+    }
 
 
 def _distance_km(lat_a: float, lon_a: float, lat_b: float, lon_b: float) -> float:

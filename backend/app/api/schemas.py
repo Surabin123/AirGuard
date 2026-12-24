@@ -209,6 +209,12 @@ class AlertResponse(BaseModel):
         default=None, description="Current review status when available."
     )
     assigned_to_id: int | None = None
+    callsign: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    altitude_m: float | None = None
+    velocity_ms: float | None = None
+    vertical_rate_ms: float | None = None
 
     model_config = {"from_attributes": True, "extra": "ignore"}
 

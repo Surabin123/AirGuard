@@ -217,6 +217,28 @@ async def test_get_alerts(mock_db):
 
 
 @pytest.mark.asyncio
+async def test_run_anomaly_demo_uses_detection_service(mock_db):
+    detector = MagicMock()
+    detector.process_record = AsyncMock(return_value={"is_alert_triggered": False})
+    mock_res = MagicMock()
+    mock_res.scalars.return_value.all.return_value = []
+    mock_db.execute.return_value = mock_res
+
+    with patch("app.api.v1.endpoints.active_detection_service", detector):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            response = await ac.post("/api/v1/alerts/demo")
+
+    assert response.status_code == 200
+    assert response.json()["processed"] == 24
+    assert detector.process_record.await_count == 24
+    assert (
+        detector.process_record.call_args_list[5].args[0]["source"]
+        == "airguard_demo_simulator"
+    )
+
+
+@pytest.mark.asyncio
 async def test_acknowledge_alert(mock_db):
     mock_alert = Alert(
         id=1,

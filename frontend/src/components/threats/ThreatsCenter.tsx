@@ -196,7 +196,7 @@ export const ThreatsCenter: React.FC<ThreatsCenterProps> = ({
         <button type="button" aria-pressed={queueTab === 'LIVE'} onClick={() => setQueueTab('LIVE')} className={`rounded border px-3 py-1.5 text-xs font-bold ${queueTab === 'LIVE' ? 'border-cyan-500 bg-cyan-950/40 text-cyan-300' : 'border-slate-700 text-slate-400'}`}>Live Alerts ({alerts.length})</button>
         <button type="button" aria-pressed={queueTab === 'SIMULATED'} onClick={() => setQueueTab('SIMULATED')} className={`rounded border px-3 py-1.5 text-xs font-bold ${queueTab === 'SIMULATED' ? 'border-amber-500 bg-amber-950/30 text-amber-200' : 'border-slate-700 text-slate-400'}`}>Simulated Alerts</button>
       </div>
-      {queueTab === 'SIMULATED' ? <SimulatedAlertsPanel onInvestigate={onSelectAircraft} /> : <>
+      {queueTab === 'SIMULATED' ? <SimulatedAlertsPanel onInvestigate={onSelectAircraft} canRunDemo={canAttachExplanation} /> : <>
       {/* Filter & Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#060913] border border-slate-800 rounded-xl p-3 shrink-0">
         <div className="flex flex-1 min-w-[260px] items-center gap-2 bg-[#040710] px-3 py-1.5 rounded-lg border border-slate-800">
