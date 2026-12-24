@@ -968,8 +968,7 @@ async def get_aircraft_detail(
             detail=f"Aircraft '{clean_icao}' not found in active telemetry",
         )
     if latest_state.source == "regional_fallback" or (
-        latest_state.is_synthetic
-        and latest_state.source != "airguard_demo_simulator"
+        latest_state.is_synthetic and latest_state.source != "airguard_demo_simulator"
     ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1415,7 +1414,9 @@ async def get_alerts(
     response: Response,
     acknowledged: bool | None = Query(default=None),
     icao24: str | None = Query(default=None),
-    simulated: bool = Query(default=False, description="Return synthetic DEMO alerts only."),
+    simulated: bool = Query(
+        default=False, description="Return synthetic DEMO alerts only."
+    ),
     limit: int = Query(default=1000, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),

@@ -58,7 +58,17 @@ async def run_demo_simulator() -> None:
                 "received_at": (now + timedelta(milliseconds=index)).isoformat(),
                 "source": "airguard_demo_simulator",
                 "reported_nic": None,
-                "data_quality": {"observed_fields": ["latitude", "longitude", "altitude", "velocity", "heading", "vertical_rate", "on_ground"]},
+                "data_quality": {
+                    "observed_fields": [
+                        "latitude",
+                        "longitude",
+                        "altitude",
+                        "velocity",
+                        "heading",
+                        "vertical_rate",
+                        "on_ground",
+                    ]
+                },
                 "metadata": {"is_synthetic": True, "demo": True},
             }
             pipe.xadd(
