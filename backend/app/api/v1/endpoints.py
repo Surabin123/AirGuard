@@ -104,6 +104,7 @@ from app.detection.trust import (
     compute_weighted_rolling_risk,
     derive_trust_score,
     generate_why_assessment,
+    has_sufficient_trust_evidence,
 )
 from app.ingestion.opensky_auth import opensky_auth
 from app.models import (
@@ -605,9 +606,13 @@ async def get_aircraft(
                 det_svc.get_latest_score(record["icao24"]) if det_svc else None
             ) or redis_scores.get(record["icao24"])
             comb_risk = score_data.get("combined_risk_score") if score_data else None
-            trust_val = score_data.get("trust_score") if score_data else None
             evidence_conf = (
                 score_data.get("evidence_confidence") if score_data else None
+            )
+            trust_val = (
+                score_data.get("trust_score")
+                if score_data and has_sufficient_trust_evidence(evidence_conf)
+                else None
             )
             ass_status = (
                 score_data.get("assessment_status")
@@ -752,7 +757,7 @@ async def get_aircraft(
             evidence_conf = assessment_signals.get("evidence_confidence")
         trust_val = (
             derive_trust_score(comb_risk)
-            if evidence_conf is not None and evidence_conf >= 0.5
+            if has_sufficient_trust_evidence(evidence_conf)
             else None
         )
 
@@ -1153,7 +1158,7 @@ async def get_aircraft_detail(
     )
     trust_val = (
         derive_trust_score(risk_score)
-        if evidence_conf is not None and evidence_conf >= 0.5
+        if has_sufficient_trust_evidence(evidence_conf)
         else None
     )
 

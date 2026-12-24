@@ -292,14 +292,7 @@ class DetectionService:
             autoencoder_score=ae_score,
             trilateration_consistency=trilateration_score,
         )
-        # A risk estimate from one evidence family is useful for triage, but it
-        # is not enough to publish a trust index. In particular, rules-only
-        # coverage (40%) must not imply 100% trust when every rule passes.
-        trust_val = (
-            derive_trust_score(combined_risk_score)
-            if evidence_confidence >= 0.5
-            else None
-        )
+        trust_val = derive_trust_score(combined_risk_score)
 
         if is_suppressed:
             assessment_status = "SUPPRESSED"

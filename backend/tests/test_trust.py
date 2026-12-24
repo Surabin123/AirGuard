@@ -1,6 +1,16 @@
 from datetime import datetime, timedelta, timezone
 
-from app.detection.trust import classify_trust_pattern, compute_weighted_rolling_trust
+from app.detection.trust import (
+    classify_trust_pattern,
+    compute_weighted_rolling_trust,
+    has_sufficient_trust_evidence,
+)
+
+
+def test_trust_requires_sufficient_evidence_coverage():
+    assert not has_sufficient_trust_evidence(None)
+    assert not has_sufficient_trust_evidence(0.4)
+    assert has_sufficient_trust_evidence(0.5)
 
 
 def test_trust_history_shapes_gradual_decline_vs_sudden_drop():

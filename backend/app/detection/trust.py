@@ -20,6 +20,16 @@ def derive_trust_score(combined_risk_score: float | None) -> float | None:
         return None
 
 
+def has_sufficient_trust_evidence(evidence_confidence: float | None) -> bool:
+    """Require at least half of the evidence stack before publishing trust."""
+    if evidence_confidence is None:
+        return False
+    try:
+        return float(evidence_confidence) >= 0.5
+    except (TypeError, ValueError):
+        return False
+
+
 def compute_weighted_rolling_trust(
     readings: list[dict[str, Any]], window: int = 10
 ) -> list[dict[str, Any]]:
