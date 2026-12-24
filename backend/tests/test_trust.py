@@ -10,6 +10,7 @@ from app.detection.trust import (
 def test_trust_requires_sufficient_evidence_coverage():
     assert not has_sufficient_trust_evidence(None)
     assert not has_sufficient_trust_evidence(0.4)
+    assert not has_sufficient_trust_evidence("unknown")
     assert has_sufficient_trust_evidence(0.5)
 
 
