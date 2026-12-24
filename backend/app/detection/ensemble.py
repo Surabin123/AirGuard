@@ -121,4 +121,18 @@ class TrustScoringEnsemble:
                     "error": str(e),
                 }
 
+        model_predictions = {}
+        for name, estimator in getattr(self.model, "named_estimators_", {}).items():
+            try:
+                classes = list(estimator.classes_)
+                anomaly_index = classes.index(1)
+                model_predictions[name] = {
+                    "anomaly_probability": float(
+                        estimator.predict_proba(X)[0][anomaly_index]
+                    ),
+                    "prediction": int(estimator.predict(X)[0]),
+                }
+            except (AttributeError, ValueError, IndexError):
+                model_predictions[name] = {"status": "unavailable"}
+        shap_explanation["model_predictions"] = model_predictions
         return prob, shap_explanation
