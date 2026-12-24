@@ -1471,7 +1471,9 @@ async def get_alerts(
     return enriched
 
 
-@router.post("/alerts/demo")
+@router.post(
+    "/alerts/demo", responses={409: {"description": "Detection service is unavailable"}}
+)
 @limiter.limit("3/minute")
 async def run_anomaly_demo(
     request: Request,
@@ -1481,7 +1483,7 @@ async def run_anomaly_demo(
     """Send isolated DEMO aircraft records through the standard detector and persistence path."""
     service = active_detection_service
     if service is None:
-        raise HTTPException(status_code=503, detail="Detection service is unavailable")
+        raise HTTPException(status_code=409, detail="Detection service is unavailable")
 
     run_id = secrets.token_hex(1)
     scenarios = [
