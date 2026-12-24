@@ -605,11 +605,7 @@ async def get_aircraft(
                 det_svc.get_latest_score(record["icao24"]) if det_svc else None
             ) or redis_scores.get(record["icao24"])
             comb_risk = score_data.get("combined_risk_score") if score_data else None
-            trust_val = (
-                score_data.get("trust_score")
-                if score_data
-                else derive_trust_score(comb_risk)
-            )
+            trust_val = score_data.get("trust_score") if score_data else None
             evidence_conf = (
                 score_data.get("evidence_confidence") if score_data else None
             )
@@ -751,12 +747,14 @@ async def get_aircraft(
                         "REVIEW_REQUIRED" if is_alt else "PARTIALLY_ASSESSED"
                     )
 
-        trust_val = derive_trust_score(comb_risk)
         evidence_conf = None
         if isinstance(assessment_signals, dict):
             evidence_conf = assessment_signals.get("evidence_confidence")
-        if evidence_conf is None and comb_risk is not None:
-            evidence_conf = 0.40
+        trust_val = (
+            derive_trust_score(comb_risk)
+            if evidence_conf is not None and evidence_conf >= 0.5
+            else None
+        )
 
         item = AircraftStateResponse(
             id=s.id,
@@ -1119,8 +1117,6 @@ async def get_aircraft_detail(
         if isinstance(assessment_signals, dict)
         else None
     )
-    if evidence_conf is None and risk_score is not None:
-        evidence_conf = 0.40
     unavailable_reasons = (
         assessment_signals.get("unavailable_reasons", [])
         if isinstance(assessment_signals, dict)
@@ -1155,7 +1151,11 @@ async def get_aircraft_detail(
         if latest_assessment is not None
         else ("REVIEW_REQUIRED" if is_flagged else "INSUFFICIENT_EVIDENCE")
     )
-    trust_val = derive_trust_score(risk_score)
+    trust_val = (
+        derive_trust_score(risk_score)
+        if evidence_conf is not None and evidence_conf >= 0.5
+        else None
+    )
 
     if is_flagged:
         status_text = "Flagged — signal inconsistency detected"

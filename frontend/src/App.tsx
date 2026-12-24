@@ -1217,7 +1217,7 @@ export default function App() {
               const visibleRisk = displayableRisk(s.combined_risk_score, s.assessment_status);
               const calcTrust = s.trust_score !== undefined && s.trust_score !== null && Number.isFinite(s.trust_score)
                 ? Math.round(s.trust_score)
-                : (typeof visibleRisk === 'number' && Number.isFinite(visibleRisk) ? Math.round((1 - visibleRisk) * 100) : Number.NaN);
+                : Number.NaN;
               const calcStatus = detectorStatusFromRisk(visibleRisk, s.assessment_status);
 
               return {
@@ -3672,11 +3672,11 @@ export default function App() {
                     const combinedRisk = detailTrust?.combined_risk_score ?? selectedFlight.combined_risk_score;
                     const hasValidRisk = typeof combinedRisk === 'number' && Number.isFinite(combinedRisk);
 
-                    const rawTrust = detailTrust?.trust_score ?? (Number.isFinite(selectedFlight.trustScore) ? selectedFlight.trustScore : (hasValidRisk ? Math.round((1 - combinedRisk!) * 100) : null));
+                    const rawTrust = detailTrust?.trust_score ?? (Number.isFinite(selectedFlight.trustScore) ? selectedFlight.trustScore : null);
                     const trustScore = typeof rawTrust === 'number' && Number.isFinite(rawTrust) ? Math.round(rawTrust) : null;
                     const hasValidTrust = trustScore !== null;
 
-                    const rawConfidence = detailTrust?.evidence_confidence ?? selectedFlight.evidence_confidence ?? (hasValidRisk ? 0.40 : null);
+                    const rawConfidence = detailTrust?.evidence_confidence ?? selectedFlight.evidence_confidence ?? null;
                     const evidenceCoveragePct = typeof rawConfidence === 'number' && Number.isFinite(rawConfidence) ? Math.round(rawConfidence * 100) : null;
 
                     const assessmentStatus = detailTrust?.assessment_status ?? selectedFlight.assessment_status ?? (isFlagged ? 'REVIEW_REQUIRED' : hasValidRisk ? 'PARTIALLY_ASSESSED' : 'INSUFFICIENT_EVIDENCE');

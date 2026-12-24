@@ -115,7 +115,7 @@ export function DemoThreatsPanel({ canCreate }: { canCreate: boolean }) {
   return <section aria-label="Controlled demonstration anomalies" className="shrink-0 rounded-xl border border-amber-700/50 bg-amber-950/10 p-3 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><strong className="text-amber-200">Controlled anomaly demonstration</strong><p className="text-xs text-slate-400">Synthetic aircraft and simulated position jump. These are never live aircraft or live alerts.</p></div>
-      {canCreate && <button type="button" disabled={busy} onClick={() => setShowScenarioPicker(true)} className="rounded bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50">Induce Anomaly</button>}
+      {canCreate && <button type="button" disabled={busy} onClick={() => setShowScenarioPicker(true)} className="rounded bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50">Induce Demo Anomaly</button>}
     </div>
     {showScenarioPicker && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="scenario-title">
       <div className="w-full max-w-xl rounded-xl border border-slate-700 bg-[#0b1220] p-5 shadow-2xl">
