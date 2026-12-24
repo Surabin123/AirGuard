@@ -147,6 +147,12 @@ async def lifespan(app: FastAPI):
         )
         detection_task = asyncio.create_task(detection_service.start_detection_loop())
 
+    demo_task = None
+    if run_detection and os.getenv("ENABLE_DEMO_SIMULATOR", "false").lower() == "true":
+        from app.detection.demo_simulator import run_demo_simulator
+
+        demo_task = asyncio.create_task(run_demo_simulator())
+
     # 3. Synchronize stats endpoint & monitor live data continuity
     async def sync_stats_loop():
         gap_alert_active = False
@@ -241,12 +247,15 @@ async def lifespan(app: FastAPI):
         ingestion_task.cancel()
     if detection_task:
         detection_task.cancel()
+    if demo_task:
+        demo_task.cancel()
     stats_task.cancel()
 
     await asyncio.gather(
         pubsub_task,
         ingestion_task if ingestion_task else asyncio.sleep(0),
         detection_task if detection_task else asyncio.sleep(0),
+        demo_task if demo_task else asyncio.sleep(0),
         stats_task,
         return_exceptions=True,
     )

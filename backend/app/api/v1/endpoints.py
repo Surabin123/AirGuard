@@ -967,7 +967,10 @@ async def get_aircraft_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Aircraft '{clean_icao}' not found in active telemetry",
         )
-    if latest_state.is_synthetic or latest_state.source == "regional_fallback":
+    if latest_state.source == "regional_fallback" or (
+        latest_state.is_synthetic
+        and latest_state.source != "airguard_demo_simulator"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Aircraft '{clean_icao}' has no live provider report",
@@ -1412,26 +1415,25 @@ async def get_alerts(
     response: Response,
     acknowledged: bool | None = Query(default=None),
     icao24: str | None = Query(default=None),
+    simulated: bool = Query(default=False, description="Return synthetic DEMO alerts only."),
     limit: int = Query(default=1000, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_viewer),
 ):
     """Retrieve security anomaly alerts, filterable by acknowledged state and ICAO code."""
+    source_filter = Alert.is_synthetic.is_(simulated)
     total_count_result = await db.execute(
-        select(func.count(Alert.id)).where(Alert.is_synthetic.is_(False))
+        select(func.count(Alert.id)).where(source_filter)
     )
     active_count_result = await db.execute(
-        select(func.count(Alert.id)).where(
-            Alert.is_synthetic.is_(False), Alert.acknowledged.is_(False)
-        )
+        select(func.count(Alert.id)).where(source_filter, Alert.acknowledged.is_(False))
     )
     total_cnt = int(total_count_result.scalar_one() or 0)
     active_cnt = int(active_count_result.scalar_one() or 0)
     response.headers["X-Total-Count"] = str(total_cnt)
     response.headers["X-Active-Alert-Count"] = str(active_cnt)
-    # The operational alert stream contains production observations only.
-    query = select(Alert).where(Alert.is_synthetic.is_(False))
+    query = select(Alert).where(source_filter)
 
     if acknowledged is not None:
         query = query.where(Alert.acknowledged == acknowledged)

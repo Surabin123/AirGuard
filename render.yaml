@@ -25,6 +25,8 @@ services:
         value: "true"
       - key: RUN_DETECTION
         value: "true"
+      - key: ENABLE_DEMO_SIMULATOR
+        value: "true"
       - key: ENABLE_LIVE_ML
         value: "true"
       - key: DATABASE_URL
